@@ -21,7 +21,7 @@ No clone, install, build, or local server is required for reviewers.
 - Cyberpunk soundtrack controls include three bundled tracks and default to 20% volume.
 - First reveal always creates a safe opening.
 - Right-click cycles hidden nodes through flag, question mark, and clear states.
-- Double-clicking an open numbered node attempts a chord reveal.
+- Clicking an open numbered node attempts a chord reveal.
 - Safe ping highlights a safe hidden node with limited charges.
 - Seeded generation keeps daily and randomized runs reproducible internally.
 - Daily cipher generates a date-based challenge seed.

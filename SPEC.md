@@ -38,7 +38,7 @@ Project-specific rules:
 - Left-click reveal.
 - Right-click flag.
 - Right-click question mark cycle.
-- Double-click chord reveal.
+- Single-click chord reveal on open numbered cells.
 - Timer, error counter, safe-cell counter, and ping counter.
 - Win/loss modal.
 - Loss state reveals every network error on the field.

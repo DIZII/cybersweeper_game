@@ -140,6 +140,13 @@ export function mountGame(options) {
         return;
       }
 
+      const currentCell = options.getGame().board[index];
+
+      if (currentCell?.revealed) {
+        options.onChord(index);
+        return;
+      }
+
       options.onReveal(index);
     });
 
@@ -152,16 +159,6 @@ export function mountGame(options) {
 
       event.preventDefault();
       options.onFlag(Number(cell.dataset.index));
-    });
-
-    boardElement.addEventListener("dblclick", (event) => {
-      const cell = event.target.closest(".cell");
-
-      if (!cell) {
-        return;
-      }
-
-      options.onChord(Number(cell.dataset.index));
     });
 
     boardElement.addEventListener("keydown", (event) => {

@@ -101,6 +101,8 @@ assert.match(view, /syncMineLimit/, "Custom mine limit should update from dimens
 assert.match(view, /getMaxMines/, "Custom mine max should use board model rules");
 assert.match(view, /onCustomField/, "Custom board submission should call app state");
 assert.match(view, /onScaleChange/, "Scale controls should call app state");
+assert.match(view, /currentCell\?\.revealed[\s\S]*options\.onChord\(index\)/, "Single-clicking an open cell should attempt a chord reveal");
+assert.doesNotMatch(view, /addEventListener\("dblclick"/, "Chord reveal should not require double-click");
 assert.match(view, /requireRunnerName/, "Runner alias should be required before sessions");
 assert.match(view, /renderLeaderboard/, "Leaderboard should render from app state");
 assert.match(view, /setMusicVolume/, "Music volume should update the audio element");
