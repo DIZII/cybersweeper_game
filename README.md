@@ -18,6 +18,7 @@ No clone, install, build, or local server is required for reviewers.
 - Board scale fits the screen automatically, or can be set to Compact, Standard, or Large.
 - Runner alias is required before a cipher run and is remembered on the device.
 - Local leaderboards track the fastest clean runs per mode.
+- An optional online leaderboard ranks preset and daily runs that the server has replayed and checked.
 - Cyberpunk soundtrack controls include three bundled tracks and default to 20% volume.
 - First reveal always creates a safe opening.
 - Right-click, or a long press on touch screens, cycles hidden nodes through flag, question mark, and clear states.

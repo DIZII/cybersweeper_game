@@ -1,0 +1,72 @@
+name: Deploy leaderboard server
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/worker.yml"
+      - "worker/**"
+      - "src/game/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leaderboard-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER: npx --yes wrangler@4.177.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Check that Cloudflare is configured
+        id: config
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Cloudflare secrets are not set, so the server was not deployed. See DEPLOYMENT.md."
+          fi
+
+      - name: Validate
+        if: steps.config.outputs.ready
+        run: npm --prefix .. test
+
+      - name: Find or create the database
+        if: steps.config.outputs.ready
+        run: |
+          find_id() {
+            $WRANGLER d1 list --json | jq -r '.[] | select(.name == "cipher-sweeper") | .uuid'
+          }
+          id=$(find_id)
+          if [ -z "$id" ]; then
+            $WRANGLER d1 create cipher-sweeper
+            id=$(find_id)
+          fi
+          test -n "$id"
+          sed -i "s/DATABASE_ID/$id/" wrangler.jsonc
+
+      - name: Apply database migrations
+        if: steps.config.outputs.ready
+        run: $WRANGLER d1 migrations apply cipher-sweeper --remote
+
+      - name: Deploy
+        if: steps.config.outputs.ready
+        run: $WRANGLER deploy

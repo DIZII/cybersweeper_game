@@ -22,11 +22,15 @@ index.html
       src/game/rng.js
     src/game/leaderboard.js
     src/game/stats.js
+    src/game/replay.js
+    src/net/online.js
     src/ui/gameView.js
   src/styles.css
 tests/engine.test.js
 tests/leaderboard.test.js
 tests/stats.test.js
+worker/src/index.js
+worker/migrations/
 scripts/build.mjs
 scripts/serve.mjs
 .github/workflows/pages.yml
@@ -58,6 +62,12 @@ The board uses SVG tiles for hidden cells, revealed cells, flags, and question m
 ### Store Local Leaderboards
 
 Leaderboards are stored in `localStorage` and keyed by mode. Presets use stable preset ids, while custom boards include rows, columns, and error count in the key. Daily runs are keyed by date and preset. The leaderboard model is isolated in `src/game/leaderboard.js` so sorting and name normalization are unit-testable without a browser.
+
+### Check Online Runs by Replaying Them
+
+The online leaderboard is a Cloudflare Worker with a D1 database, in `worker/`. The server hands out the seed for a run, notes when the first move happens, and receives the list of moves at the end. It replays them with the same `src/game` engine, so rules cannot drift apart, and counts moves and pings itself. The player's time is used only if it is within two seconds of the server's own measurement.
+
+This stops made-up results, not a program that really solves the board: the browser has to know the seed to play. The online part is off until `src/config.js` has a server address, and a game never waits for the server.
 
 ### Keep Audio Static and User-Started
 

@@ -1,13 +1,10 @@
+import { ONLINE_API_URL } from "./config.js";
 import { PRESETS, normalizeCustomConfig } from "./game/board.js";
 import {
   createDailyGame,
   createGame,
   getElapsedMs,
-  getElapsedSeconds,
-  revealAround,
-  revealCell,
-  scanSafeCell,
-  toggleFlag
+  getElapsedSeconds
 } from "./game/engine.js";
 import { createSeed } from "./game/rng.js";
 import {
@@ -17,7 +14,9 @@ import {
   getGameModeLabel,
   normalizeRunnerName
 } from "./game/leaderboard.js";
+import { applyMove, MOVES } from "./game/replay.js";
 import { getStats, recordResult } from "./game/stats.js";
+import { createOnlineClient } from "./net/online.js";
 import { mountGame } from "./ui/gameView.js";
 
 const PRESET_STORAGE_KEY = "cipher-sweeper-preset";
@@ -28,6 +27,7 @@ const LEADERBOARD_STORAGE_KEY = "cipher-sweeper-leaderboards";
 const STATS_STORAGE_KEY = "cipher-sweeper-stats";
 const DAILY_ATTEMPTS_STORAGE_KEY = "cipher-sweeper-daily-attempts";
 const RUNNER_NAME_STORAGE_KEY = "cipher-sweeper-runner-name";
+const PLAYER_ID_STORAGE_KEY = "cipher-sweeper-player-id";
 const MUSIC_TRACK_STORAGE_KEY = "cipher-sweeper-music-track";
 const MUSIC_VOLUME_STORAGE_KEY = "cipher-sweeper-music-volume";
 const DEFAULT_MUSIC_VOLUME = 20;
@@ -60,6 +60,11 @@ let game = createGame(getInitialGameOptions());
 let leaderboards = loadLeaderboards();
 let stats = loadObject(STATS_STORAGE_KEY);
 let lastResult = null;
+let moveLog = [];
+// The server's record of the current game: { id, started } once it is known.
+let onlineRun = null;
+let onlineBoard = { mode: null, state: "loading", entries: [] };
+const online = ONLINE_API_URL ? createOnlineClient(ONLINE_API_URL, getPlayerId()) : null;
 
 const view = mountGame({
   presets: PRESETS,
@@ -71,6 +76,10 @@ const view = mountGame({
   getGame: () => game,
   getElapsedSeconds,
   getLeaderboard: (currentGame) => leaderboards[getGameModeKey(currentGame)] ?? [],
+  hasOnline: Boolean(online),
+  canRankOnline: (currentGame) => !currentGame.config.custom,
+  getOnlineBoard: () => onlineBoard,
+  onOnlineRetry: () => refreshOnlineBoard(),
   getStats: (currentGame) => getStats(stats, getGameModeKey(currentGame)),
   getModeLabel: getGameModeLabel,
   getLastResult: () => lastResult,
@@ -78,18 +87,16 @@ const view = mountGame({
     save(RUNNER_NAME_STORAGE_KEY, name);
   },
   onReveal(index) {
-    play((current) => revealCell(current, index));
+    play(MOVES.reveal, index);
   },
   onChord(index) {
-    play((current) => revealAround(current, index));
+    play(MOVES.chord, index);
   },
   onFlag(index) {
-    game = toggleFlag(game, index);
-    view.render();
+    play(MOVES.flag, index);
   },
   onScan() {
-    game = scanSafeCell(game);
-    view.render();
+    play(MOVES.scan, 0);
   },
   onNewGame() {
     startGame(() => createGame(getCurrentGameOptions(createSeed(game.config.id))));
@@ -133,6 +140,7 @@ const view = mountGame({
   }
 });
 
+prepareOnlineGame();
 view.render();
 
 function startGame(create) {
@@ -142,21 +150,29 @@ function startGame(create) {
 
   game = create();
   lastResult = null;
+  moveLog = [];
+  prepareOnlineGame();
   view.render();
 }
 
-function play(move) {
+function play(type, index) {
   const previousGame = game;
-  const nextGame = move(previousGame);
+  const now = Date.now();
+  const nextGame = applyMove(previousGame, type, index, now);
 
   if (nextGame === previousGame || !view.requireRunnerName()) {
     return;
   }
 
   game = nextGame;
+  moveLog.push([type, index, game.startedAt == null ? 0 : now - game.startedAt]);
 
-  if (previousGame.status === "ready" && game.daily) {
-    game = { ...game, ranked: claimDailyAttempt(game) };
+  if (previousGame.status === "ready" && game.status !== "ready") {
+    if (game.daily) {
+      game = { ...game, ranked: claimDailyAttempt(game) };
+    }
+
+    startOnlineRun();
   }
 
   if (game.status === "won" || game.status === "lost") {
@@ -206,6 +222,114 @@ function recordFinishedGame() {
   leaderboards = { ...leaderboards, [key]: entries };
   save(LEADERBOARD_STORAGE_KEY, JSON.stringify(leaderboards));
   lastResult = { entry, rank: entries.indexOf(entry) + 1 };
+  submitOnlineRun(entry.name);
+}
+
+// The server picks the seed, so an easy board cannot be chosen in advance. The game
+// never waits for it: moving first simply keeps that run on this device.
+async function prepareOnlineGame() {
+  onlineRun = null;
+
+  if (!online || game.config.custom) {
+    return;
+  }
+
+  const mode = getGameModeKey(game);
+  const localSeed = game.seed;
+
+  if (onlineBoard.mode !== mode) {
+    refreshOnlineBoard();
+  }
+
+  try {
+    const { id, seed } = await online.createRun(mode);
+
+    if (game.seed !== localSeed || getGameModeKey(game) !== mode || game.status !== "ready") {
+      return;
+    }
+
+    onlineRun = { id, started: null };
+
+    if (!game.daily) {
+      game = { ...game, seed };
+    }
+  } catch (error) {
+    console.warn("Online run unavailable", error);
+  }
+}
+
+function startOnlineRun() {
+  if (onlineRun && game.ranked !== false) {
+    onlineRun.started = online.startRun(onlineRun.id);
+    // A failure is reported when the run is submitted.
+    onlineRun.started.catch(() => {});
+  }
+}
+
+async function submitOnlineRun(name) {
+  if (!online || game.config.custom) {
+    return;
+  }
+
+  const result = lastResult;
+  const mode = getGameModeKey(game);
+  const run = onlineRun;
+
+  if (!run?.started) {
+    result.online = { state: "offline" };
+    return;
+  }
+
+  result.online = { state: "sending" };
+
+  try {
+    await run.started;
+    const { rank, entries } = await online.finishRun(run.id, name, moveLog);
+    result.online = { state: "saved", rank };
+
+    if (onlineBoard.mode === mode) {
+      onlineBoard = { mode, state: "ready", entries };
+    }
+  } catch (error) {
+    console.warn("Online result not saved", error);
+    result.online = { state: "failed" };
+  }
+
+  view.render();
+}
+
+async function refreshOnlineBoard() {
+  const mode = getGameModeKey(game);
+  const board = { mode, state: "loading", entries: [] };
+  onlineBoard = board;
+
+  try {
+    const entries = await online.getBoard(mode);
+
+    if (onlineBoard === board) {
+      onlineBoard = { mode, state: "ready", entries };
+    }
+  } catch (error) {
+    console.warn("Online leaderboard unavailable", error);
+
+    if (onlineBoard === board) {
+      onlineBoard = { mode, state: "failed", entries: [] };
+    }
+  }
+
+  view.render();
+}
+
+function getPlayerId() {
+  const saved = localStorage.getItem(PLAYER_ID_STORAGE_KEY);
+
+  if (saved) {
+    return saved;
+  }
+
+  const id = crypto.randomUUID();
+  save(PLAYER_ID_STORAGE_KEY, id);
+  return id;
 }
 
 function getInitialGameOptions() {

@@ -21,6 +21,8 @@ export function mountGame(options) {
   const customDetails = document.querySelector("#customDetails");
   const resultCloseButton = document.querySelector("#resultCloseButton");
   const modalNewGameButton = document.querySelector("#modalNewGameButton");
+  const boardTabs = document.querySelector("#boardTabs");
+  const resultOnline = document.querySelector("#resultOnline");
   const statsLine = document.querySelector("#statsLine");
   const runnerNameInput = document.querySelector("#runnerName");
   const runnerNameHint = document.querySelector("#runnerNameHint");
@@ -65,7 +67,9 @@ export function mountGame(options) {
   let longPress = null;
   let longPressFired = false;
   let pendingRestart = null;
+  let showOnline = options.hasOnline;
 
+  boardTabs.hidden = !options.hasOnline;
   runnerNameInput.value = options.initialRunnerName ?? "";
   runnerNameHint.textContent = RUNNER_NAME_HINT;
   customDetails.open = Boolean(options.getGame().config.custom);
@@ -288,6 +292,8 @@ export function mountGame(options) {
       return;
     }
 
+    resultOnline.textContent = getOnlineText(options.getLastResult()?.online);
+
     // Rendering again must not reopen a result the player closed to study the board.
     if (shownResult === game.endedAt) {
       return;
@@ -403,6 +409,14 @@ export function mountGame(options) {
     modalNewGameButton.addEventListener("click", options.onNewGame);
     dailyButton.addEventListener("click", options.onDailyGame);
     resultCloseButton.addEventListener("click", closeResult);
+    boardTabs.addEventListener("click", (event) => {
+      const tab = event.target.closest("[data-board]");
+
+      if (tab) {
+        showOnline = tab.dataset.board === "online";
+        renderLeaderboard();
+      }
+    });
     customDetails.addEventListener("toggle", fitControlLabels);
     scanButton.addEventListener("click", options.onScan);
     musicToggleButton.addEventListener("click", toggleMusic);
@@ -640,16 +654,37 @@ export function mountGame(options) {
 
   function renderLeaderboard() {
     const game = options.getGame();
-    const entries = options.getLeaderboard(game);
+    const online = showOnline && options.canRankOnline(game);
+    const onlineBoard = options.getOnlineBoard();
+    const entries = online
+      ? onlineBoard.entries.map((entry) => ({ ...entry, seconds: Math.round(entry.ms / 100) / 10 }))
+      : options.getLeaderboard(game);
     const stats = options.getStats(game);
     const latest = options.getLastResult()?.entry;
     leaderboardMode.textContent = options.getModeLabel(game);
     statsLine.textContent = `${plural(stats.played, "run")} / ${plural(stats.won, "win")} / best streak ${stats.bestStreak}`;
 
+    renderSegments(boardTabs, "[data-board]", online ? "online" : "local");
+    boardTabs.querySelector('[data-board="online"]').disabled = !options.canRankOnline(game);
+
+    if (online && onlineBoard.state === "failed") {
+      const item = document.createElement("li");
+      const retry = document.createElement("button");
+      item.className = "leaderboard-empty";
+      retry.className = "link-button";
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", options.onOnlineRetry);
+      item.append("Leaderboard is unreachable. ", retry);
+      leaderboardList.replaceChildren(item);
+      return;
+    }
+
     if (entries.length === 0) {
       const item = document.createElement("li");
       item.className = "leaderboard-empty";
-      item.textContent = "No clean runs yet";
+      item.textContent =
+        online && onlineBoard.state === "loading" ? "Loading..." : "No clean runs yet";
       leaderboardList.replaceChildren(item);
       return;
     }
@@ -661,7 +696,7 @@ export function mountGame(options) {
         const result = document.createElement("strong");
         const moves = document.createElement("span");
 
-        item.classList.toggle("latest", entry === latest);
+        item.classList.toggle("latest", entry === latest || Boolean(entry.mine));
         name.textContent = entry.name;
         result.textContent = `${entry.seconds}s`;
         moves.textContent = entry.pings
@@ -872,7 +907,7 @@ function getCellLabel(cell, tile) {
 
 function renderSegments(container, selector, activeValue) {
   for (const button of container.querySelectorAll(selector)) {
-    const value = button.dataset.preset ?? button.dataset.scale;
+    const value = button.dataset.preset ?? button.dataset.scale ?? button.dataset.board;
     button.classList.toggle("active", value === activeValue);
     button.setAttribute("aria-pressed", String(value === activeValue));
   }
@@ -893,6 +928,20 @@ function getWinText(game, result, elapsedSeconds) {
     : "";
   const place = rank === 1 ? " New best time!" : rank > 1 ? ` Rank ${rank} on this board.` : "";
   return `Cipher cracked in ${entry.seconds}s with ${plural(entry.moves, "probe")}.${penalty}${place}`;
+}
+
+function getOnlineText(online) {
+  switch (online?.state) {
+    case "sending":
+      return "Sending to the online leaderboard...";
+    case "saved":
+      return `Online rank: ${online.rank}`;
+    case "offline":
+    case "failed":
+      return "Not ranked online: no connection to the leaderboard. Saved on this device.";
+    default:
+      return "";
+  }
 }
 
 function getStatusText(game) {
