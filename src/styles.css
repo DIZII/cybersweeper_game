@@ -1174,6 +1174,10 @@ details[open] summary {
   margin-bottom: 12px;
 }
 
+.field-hint {
+  margin-top: 8px;
+}
+
 .player-key {
   margin-top: 10px;
 }

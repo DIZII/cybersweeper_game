@@ -323,6 +323,7 @@ async function submitOnlineRun(name) {
 
   const result = lastResult;
   const mode = getGameModeKey(game);
+  const { attempt } = game;
   const run = onlineRun;
 
   if (!run?.started) {
@@ -334,7 +335,11 @@ async function submitOnlineRun(name) {
 
   try {
     await run.started;
-    const { rank, entries } = await online.finishRun(run.id, name, moveLog);
+    const { rank, entries } = await online.finishRun(run.id, {
+      name,
+      log: moveLog,
+      attempt
+    });
     result.online = { state: "saved", rank };
 
     if (onlineBoard.mode === mode) {

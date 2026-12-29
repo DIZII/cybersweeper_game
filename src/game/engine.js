@@ -7,6 +7,7 @@ import {
   toIndex
 } from "./board.js";
 import { createSeed, dailySeed } from "./rng.js";
+import { findSolvableAttempt, getAttemptSeed } from "./solver.js";
 
 export function createGame(options = {}) {
   const config = options.config ? normalizeCustomConfig(options.config) : getPreset(options.presetId);
@@ -16,6 +17,9 @@ export function createGame(options = {}) {
     config,
     seed,
     daily: null,
+    // Which variation of the seed made the board; chosen on generation unless given.
+    attempt: options.attempt ?? null,
+    startIndex: null,
     board: createEmptyBoard(config.rows, config.cols),
     generated: false,
     status: "ready",
@@ -31,21 +35,30 @@ export function createGame(options = {}) {
 
 // Every player gets the same daily board, so it cannot depend on the first click.
 // The centre is opened for them instead, and the clock waits for their first move.
-export function createDailyGame(presetId, date = new Date()) {
+export function createDailyGame(presetId, date = new Date(), attempt = null) {
   const seed = dailySeed(date);
-  const game = createGame({ presetId, seed });
-  const { rows, cols, mines } = game.config;
+  const game = createGame({ presetId, seed, attempt });
+  const { rows, cols } = game.config;
   const startIndex = toIndex(Math.floor(rows / 2), Math.floor(cols / 2), cols);
 
-  return revealSafeRegion(
-    {
-      ...game,
-      daily: seed,
-      board: buildBoard({ rows, cols, mines, seed, safeIndex: startIndex }),
-      generated: true
-    },
-    startIndex
-  );
+  return revealSafeRegion({ ...generateBoard(game, startIndex), daily: seed }, startIndex);
+}
+
+// Presets never need guessing. Custom fields can be too dense for that, so they stay random.
+function generateBoard(game, startIndex) {
+  const { rows, cols, mines, custom } = game.config;
+  const layout = { rows, cols, mines, safeIndex: startIndex };
+  const attempt = custom
+    ? 0
+    : (game.attempt ?? findSolvableAttempt({ ...layout, seed: game.seed }));
+
+  return {
+    ...game,
+    attempt,
+    startIndex,
+    board: buildBoard({ ...layout, seed: getAttemptSeed(game.seed, attempt) }),
+    generated: true
+  };
 }
 
 export function revealCell(game, index, now = Date.now()) {
@@ -56,14 +69,7 @@ export function revealCell(game, index, now = Date.now()) {
   let next = cloneGame(game);
 
   if (!next.generated) {
-    next.board = buildBoard({
-      rows: next.config.rows,
-      cols: next.config.cols,
-      mines: next.config.mines,
-      seed: next.seed,
-      safeIndex: index
-    });
-    next.generated = true;
+    next = generateBoard(next, index);
   }
 
   if (next.board[index].revealed) {

@@ -28,7 +28,7 @@ export function createOnlineClient(baseUrl, getPlayer) {
   return {
     createRun: (mode) => request("/api/runs", { mode }),
     startRun: (id) => request("/api/runs/start", { id }),
-    finishRun: (id, name, log) => request("/api/runs/finish", { id, name, log }),
+    finishRun: (id, run) => request("/api/runs/finish", { id, ...run }),
     getBoard: (mode) =>
       request(`/api/leaderboard?${new URLSearchParams({ mode, player: getPlayer() })}`).then(
         ({ entries }) => entries
