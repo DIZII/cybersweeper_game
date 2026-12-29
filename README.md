@@ -15,16 +15,18 @@ No clone, install, build, or local server is required for reviewers.
 - Three board sizes: Junior, Middle, and Senior.
 - Custom boards support user-defined rows, columns, and network errors.
 - Custom errors are capped at 70% of the field.
-- Board scale can be set to Compact, Standard, or Large.
-- Runner alias is required before a cipher run.
+- Board scale fits the screen automatically, or can be set to Compact, Standard, or Large.
+- Runner alias is required before a cipher run and is remembered on the device.
 - Local leaderboards track the fastest clean runs per mode.
 - Cyberpunk soundtrack controls include three bundled tracks and default to 20% volume.
 - First reveal always creates a safe opening.
-- Right-click cycles hidden nodes through flag, question mark, and clear states.
+- Right-click, or a long press on touch screens, cycles hidden nodes through flag, question mark, and clear states.
 - Clicking an open numbered node attempts a chord reveal.
-- Safe ping highlights a safe hidden node with limited charges.
+- Safe ping highlights a safe hidden node with limited charges and adds 10 seconds to the ranked time.
+- Runs, wins, and best streak are tracked per mode.
+- Keyboard play: arrows, Enter, F to mark, and N / D / S / M / P shortcuts.
 - Seeded generation keeps daily and randomized runs reproducible internally.
-- Daily cipher generates a date-based challenge seed.
+- Daily cipher gives everyone the same board with the centre already open; only the first try is ranked.
 - A fixed cyberpunk-inspired visual mode keeps the experiment focused.
 - Custom cyber tile SVGs and the attached network-error image redraw the board as a neon cipher grid.
 

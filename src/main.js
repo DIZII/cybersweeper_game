@@ -1,19 +1,23 @@
 import { PRESETS, normalizeCustomConfig } from "./game/board.js";
 import {
+  createDailyGame,
   createGame,
+  getElapsedMs,
   getElapsedSeconds,
   revealAround,
   revealCell,
   scanSafeCell,
   toggleFlag
 } from "./game/engine.js";
-import { createSeed, dailySeed } from "./game/rng.js";
+import { createSeed } from "./game/rng.js";
 import {
   addLeaderboardEntry,
   createLeaderboardEntry,
-  getModeKey,
-  getModeLabel
+  getGameModeKey,
+  getGameModeLabel,
+  normalizeRunnerName
 } from "./game/leaderboard.js";
+import { getStats, recordResult } from "./game/stats.js";
 import { mountGame } from "./ui/gameView.js";
 
 const PRESET_STORAGE_KEY = "cipher-sweeper-preset";
@@ -21,10 +25,13 @@ const FIELD_MODE_STORAGE_KEY = "cipher-sweeper-field-mode";
 const CUSTOM_CONFIG_STORAGE_KEY = "cipher-sweeper-custom-config";
 const BOARD_SCALE_STORAGE_KEY = "cipher-sweeper-board-scale";
 const LEADERBOARD_STORAGE_KEY = "cipher-sweeper-leaderboards";
+const STATS_STORAGE_KEY = "cipher-sweeper-stats";
+const DAILY_ATTEMPTS_STORAGE_KEY = "cipher-sweeper-daily-attempts";
+const RUNNER_NAME_STORAGE_KEY = "cipher-sweeper-runner-name";
 const MUSIC_TRACK_STORAGE_KEY = "cipher-sweeper-music-track";
 const MUSIC_VOLUME_STORAGE_KEY = "cipher-sweeper-music-volume";
 const DEFAULT_MUSIC_VOLUME = 20;
-const BOARD_SCALES = new Set(["compact", "standard", "large"]);
+const BOARD_SCALES = new Set(["auto", "compact", "standard", "large"]);
 const MUSIC_TRACKS = [
   {
     id: "glory",
@@ -43,42 +50,38 @@ const MUSIC_TRACKS = [
   }
 ];
 
-const savedPreset = localStorage.getItem(PRESET_STORAGE_KEY) ?? "relay";
 const savedScale = localStorage.getItem(BOARD_SCALE_STORAGE_KEY);
 const savedMusicTrack = getSavedMusicTrack();
 const customConfig = loadCustomConfig();
 document.body.dataset.theme = "cyber";
-document.body.dataset.boardScale = BOARD_SCALES.has(savedScale) ? savedScale : "standard";
+document.body.dataset.boardScale = BOARD_SCALES.has(savedScale) ? savedScale : "auto";
 
 let game = createGame(getInitialGameOptions());
-let activeRunnerName = "";
 let leaderboards = loadLeaderboards();
+let stats = loadObject(STATS_STORAGE_KEY);
+let lastResult = null;
 
 const view = mountGame({
   presets: PRESETS,
   initialCustomConfig: customConfig,
+  initialRunnerName: normalizeRunnerName(localStorage.getItem(RUNNER_NAME_STORAGE_KEY)),
   musicTracks: MUSIC_TRACKS,
   initialMusicTrackId: savedMusicTrack.id,
   initialMusicVolume: loadMusicVolume(),
   getGame: () => game,
   getElapsedSeconds,
-  getLeaderboard: (config) => leaderboards[getModeKey(config)] ?? [],
-  getModeLabel,
+  getLeaderboard: (currentGame) => leaderboards[getGameModeKey(currentGame)] ?? [],
+  getStats: (currentGame) => getStats(stats, getGameModeKey(currentGame)),
+  getModeLabel: getGameModeLabel,
+  getLastResult: () => lastResult,
+  onRunnerNameChange(name) {
+    save(RUNNER_NAME_STORAGE_KEY, name);
+  },
   onReveal(index) {
-    if (!ensureRunnerForReadySession()) {
-      return;
-    }
-
-    const previousGame = game;
-    game = revealCell(game, index);
-    recordWinIfNeeded(previousGame, game);
-    view.render();
+    play((current) => revealCell(current, index));
   },
   onChord(index) {
-    const previousGame = game;
-    game = revealAround(game, index);
-    recordWinIfNeeded(previousGame, game);
-    view.render();
+    play((current) => revealAround(current, index));
   },
   onFlag(index) {
     game = toggleFlag(game, index);
@@ -89,43 +92,27 @@ const view = mountGame({
     view.render();
   },
   onNewGame() {
-    startSession(getCurrentGameOptions(createSeed(game.config.id)));
+    startGame(() => createGame(getCurrentGameOptions(createSeed(game.config.id))));
   },
   onDailyGame() {
-    startSession(getCurrentGameOptions(dailySeed()));
+    startGame(() =>
+      createDailyGame(game.config.custom ? getSavedPresetId() : game.config.id)
+    );
   },
   onPresetChange(presetId) {
-    const runnerName = view.requireRunnerName();
-
-    if (!runnerName) {
-      return;
-    }
-
-    localStorage.setItem(PRESET_STORAGE_KEY, presetId);
-    localStorage.setItem(FIELD_MODE_STORAGE_KEY, presetId);
-    activeRunnerName = runnerName;
-    game = createGame({
-      presetId,
-      seed: createSeed(presetId)
+    startGame(() => {
+      save(PRESET_STORAGE_KEY, presetId);
+      save(FIELD_MODE_STORAGE_KEY, presetId);
+      return createGame({ presetId, seed: createSeed(presetId) });
     });
-    view.render();
   },
   onCustomField(config) {
-    const runnerName = view.requireRunnerName();
-
-    if (!runnerName) {
-      return;
-    }
-
-    const normalizedConfig = normalizeCustomConfig(config);
-    localStorage.setItem(CUSTOM_CONFIG_STORAGE_KEY, JSON.stringify(normalizedConfig));
-    localStorage.setItem(FIELD_MODE_STORAGE_KEY, "custom");
-    activeRunnerName = runnerName;
-    game = createGame({
-      config: normalizedConfig,
-      seed: createSeed("custom")
+    startGame(() => {
+      const normalizedConfig = normalizeCustomConfig(config);
+      save(CUSTOM_CONFIG_STORAGE_KEY, JSON.stringify(normalizedConfig));
+      save(FIELD_MODE_STORAGE_KEY, "custom");
+      return createGame({ config: normalizedConfig, seed: createSeed("custom") });
     });
-    view.render();
   },
   onScaleChange(scale) {
     if (!BOARD_SCALES.has(scale)) {
@@ -133,66 +120,92 @@ const view = mountGame({
     }
 
     document.body.dataset.boardScale = scale;
-    localStorage.setItem(BOARD_SCALE_STORAGE_KEY, scale);
+    save(BOARD_SCALE_STORAGE_KEY, scale);
     view.render();
   },
   onMusicTrackChange(trackId) {
     if (MUSIC_TRACKS.some((track) => track.id === trackId)) {
-      localStorage.setItem(MUSIC_TRACK_STORAGE_KEY, trackId);
+      save(MUSIC_TRACK_STORAGE_KEY, trackId);
     }
   },
   onMusicVolumeChange(volume) {
-    localStorage.setItem(MUSIC_VOLUME_STORAGE_KEY, String(clampMusicVolume(volume)));
+    save(MUSIC_VOLUME_STORAGE_KEY, String(clampMusicVolume(volume)));
   }
 });
 
 view.render();
 
-function startSession(options) {
-  const runnerName = view.requireRunnerName();
-
-  if (!runnerName) {
+function startGame(create) {
+  if (!view.requireRunnerName()) {
     return;
   }
 
-  activeRunnerName = runnerName;
-  game = createGame(options);
+  game = create();
+  lastResult = null;
   view.render();
 }
 
-function ensureRunnerForReadySession() {
-  if (activeRunnerName) {
-    return true;
-  }
+function play(move) {
+  const previousGame = game;
+  const nextGame = move(previousGame);
 
-  const runnerName = view.requireRunnerName();
-
-  if (!runnerName) {
-    return false;
-  }
-
-  activeRunnerName = runnerName;
-  return true;
-}
-
-function recordWinIfNeeded(previousGame, nextGame) {
-  if (previousGame.status === "won" || nextGame.status !== "won") {
+  if (nextGame === previousGame || !view.requireRunnerName()) {
     return;
   }
 
-  const key = getModeKey(nextGame.config);
-  const entry = createLeaderboardEntry({
-    name: activeRunnerName,
-    game: nextGame,
-    elapsedSeconds: getElapsedSeconds(nextGame),
-    completedAt: nextGame.endedAt ?? Date.now()
-  });
+  game = nextGame;
 
-  leaderboards = {
-    ...leaderboards,
-    [key]: addLeaderboardEntry(leaderboards[key] ?? [], entry)
-  };
-  saveLeaderboards(leaderboards);
+  if (previousGame.status === "ready" && game.daily) {
+    game = { ...game, ranked: claimDailyAttempt(game) };
+  }
+
+  if (game.status === "won" || game.status === "lost") {
+    recordFinishedGame();
+  }
+
+  view.render();
+}
+
+// Only the first try at a daily board is ranked: after that its errors are known.
+function claimDailyAttempt(currentGame) {
+  const key = getGameModeKey(currentGame);
+  const attempts = loadObject(DAILY_ATTEMPTS_STORAGE_KEY);
+
+  if (attempts[key]) {
+    return false;
+  }
+
+  save(DAILY_ATTEMPTS_STORAGE_KEY, JSON.stringify({ ...attempts, [key]: true }));
+  return true;
+}
+
+function recordFinishedGame() {
+  const won = game.status === "won";
+  const key = getGameModeKey(game);
+
+  if (game.ranked === false) {
+    lastResult = { practice: true };
+    return;
+  }
+
+  stats = recordResult(stats, key, won);
+  save(STATS_STORAGE_KEY, JSON.stringify(stats));
+
+  if (!won) {
+    return;
+  }
+
+  const entry = createLeaderboardEntry({
+    name: view.getRunnerName(),
+    game,
+    elapsedSeconds: getElapsedMs(game) / 1000,
+    completedAt: game.endedAt
+  });
+  const entries = addLeaderboardEntry(leaderboards[key] ?? [], entry);
+
+  leaderboards = { ...leaderboards, [key]: entries };
+  save(LEADERBOARD_STORAGE_KEY, JSON.stringify(leaderboards));
+  lastResult = { entry, rank: entries.indexOf(entry) + 1 };
 }
 
 function getInitialGameOptions() {
@@ -205,7 +218,7 @@ function getInitialGameOptions() {
     };
   }
 
-  const presetId = PRESETS[savedPreset] ? savedPreset : "relay";
+  const presetId = getSavedPresetId();
   return {
     presetId,
     seed: createSeed(presetId)
@@ -236,16 +249,34 @@ function loadCustomConfig() {
 }
 
 function loadLeaderboards() {
+  return Object.fromEntries(
+    Object.entries(loadObject(LEADERBOARD_STORAGE_KEY)).filter(([, entries]) =>
+      Array.isArray(entries)
+    )
+  );
+}
+
+function loadObject(key) {
   try {
-    const stored = JSON.parse(localStorage.getItem(LEADERBOARD_STORAGE_KEY) ?? "{}");
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
     return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
   } catch {
     return {};
   }
 }
 
-function saveLeaderboards(nextLeaderboards) {
-  localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(nextLeaderboards));
+// Storage can be full or blocked; that must not interrupt a run.
+function save(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn(`Could not save ${key}`, error);
+  }
+}
+
+function getSavedPresetId() {
+  const savedPreset = localStorage.getItem(PRESET_STORAGE_KEY);
+  return Object.hasOwn(PRESETS, savedPreset ?? "") ? savedPreset : "relay";
 }
 
 function getSavedMusicTrack() {

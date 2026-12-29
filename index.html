@@ -53,7 +53,51 @@
             </div>
           </div>
 
-          <div class="board-frame">
+          <div class="toolbar" role="toolbar" aria-label="Protocols">
+            <button
+              class="command primary"
+              id="newGameButton"
+              type="button"
+              data-icon="N"
+              title="Start a fresh randomized cipher with the selected difficulty."
+              aria-label="Start a fresh randomized cipher"
+            >
+              New cipher
+            </button>
+            <button
+              class="command"
+              id="dailyButton"
+              type="button"
+              data-icon="D"
+              title="Start today's deterministic cipher for the selected difficulty."
+              aria-label="Start today's deterministic cipher"
+            >
+              Daily cipher
+            </button>
+            <button
+              class="command"
+              id="scanButton"
+              type="button"
+              data-icon="S"
+              title="Use one ping charge to highlight a safe hidden node."
+              aria-label="Use a safe ping"
+            >
+              Safe ping
+            </button>
+            <button
+              class="command"
+              id="markModeButton"
+              type="button"
+              data-icon="M"
+              aria-pressed="false"
+              title="Toggle tap-to-mark mode for flagging and question-marking cells."
+              aria-label="Toggle mark mode"
+            >
+              Mark mode
+            </button>
+          </div>
+
+          <div class="board-frame" id="boardFrame">
             <div
               class="board"
               id="board"
@@ -78,7 +122,7 @@
               />
             </label>
             <p class="custom-hint" id="runnerNameHint">
-              Required before each cipher run.
+              Saved on this device for the leaderboard.
             </p>
           </section>
 
@@ -87,8 +131,8 @@
             <div class="segmented" id="presetControls"></div>
           </section>
 
-          <section class="control-group">
-            <h2>Custom field</h2>
+          <details class="control-group" id="customDetails">
+            <summary>Custom field</summary>
             <form class="custom-field-form" id="customFieldForm">
               <div class="custom-input-grid">
                 <label class="field-input" for="customRows">
@@ -140,58 +184,14 @@
                 Build field
               </button>
             </form>
-          </section>
-
-          <section class="control-group">
-            <h2>Protocols</h2>
-            <div class="action-grid">
-              <button
-                class="command primary"
-                id="newGameButton"
-                type="button"
-                data-icon="N"
-                title="Start a fresh randomized cipher with the selected difficulty."
-                aria-label="Start a fresh randomized cipher"
-              >
-                New cipher
-              </button>
-              <button
-                class="command"
-                id="dailyButton"
-                type="button"
-                data-icon="D"
-                title="Start today's deterministic cipher for the selected difficulty."
-                aria-label="Start today's deterministic cipher"
-              >
-                Daily cipher
-              </button>
-              <button
-                class="command"
-                id="scanButton"
-                type="button"
-                data-icon="S"
-                title="Use one ping charge to highlight a safe hidden node."
-                aria-label="Use a safe ping"
-              >
-                Safe ping
-              </button>
-              <button
-                class="command"
-                id="markModeButton"
-                type="button"
-                data-icon="M"
-                aria-pressed="false"
-                title="Toggle tap-to-mark mode for flagging and question-marking cells."
-                aria-label="Toggle mark mode"
-              >
-                Mark mode
-              </button>
-            </div>
-          </section>
+          </details>
 
           <section class="control-group">
             <h2>Scale</h2>
             <div class="segmented scale-segmented" id="scaleControls">
+              <button class="segment" data-scale="auto" type="button">
+                Auto fit
+              </button>
               <button class="segment" data-scale="compact" type="button">
                 Compact
               </button>
@@ -210,6 +210,7 @@
           <section class="leaderboard-group">
             <h2>Leaderboard</h2>
             <p class="leaderboard-mode" id="leaderboardMode">Junior</p>
+            <p class="custom-hint" id="statsLine"></p>
             <ol class="leaderboard-list" id="leaderboardList"></ol>
           </section>
 
@@ -275,9 +276,14 @@
         <p class="eyebrow" id="resultKicker">Cipher run</p>
         <h2 id="resultTitle">Cipher cracked</h2>
         <p id="resultText">The route is clean.</p>
-        <button class="command primary" id="modalNewGameButton" type="button">
-          New cipher
-        </button>
+        <div class="result-actions">
+          <button class="command primary" id="modalNewGameButton" type="button">
+            New cipher
+          </button>
+          <button class="command" id="resultCloseButton" type="button">
+            View board
+          </button>
+        </div>
       </section>
     </div>
 
@@ -293,7 +299,7 @@
         <dl class="help-list">
           <div>
             <dt>Runner alias</dt>
-            <dd>Enter a name before starting a cipher run so clean runs can be ranked.</dd>
+            <dd>Enter a name once. It is remembered on this device and used to rank clean runs.</dd>
           </div>
           <div>
             <dt>New cipher</dt>
@@ -301,15 +307,15 @@
           </div>
           <div>
             <dt>Daily cipher</dt>
-            <dd>Starts today's deterministic cipher for the selected difficulty.</dd>
+            <dd>Same board for everyone today, with the centre already open. Only your first try is ranked.</dd>
           </div>
           <div>
             <dt>Safe ping</dt>
-            <dd>Uses one ping charge to highlight a safe hidden node.</dd>
+            <dd>Highlights a safe hidden node. Each ping adds 10 seconds to your ranked time.</dd>
           </div>
           <div>
             <dt>Mark mode</dt>
-            <dd>Turns normal clicks into mark clicks: flag, question mark, clear.</dd>
+            <dd>Turns normal clicks into mark clicks: flag, question mark, clear. Right-click or a long press does the same without it.</dd>
           </div>
           <div>
             <dt>Custom field</dt>
@@ -317,11 +323,15 @@
           </div>
           <div>
             <dt>Scale</dt>
-            <dd>Changes cell size for larger visibility or denser oversized boards.</dd>
+            <dd>Auto fit sizes the board to your screen. The other options fix the cell size.</dd>
           </div>
           <div>
             <dt>Leaderboard</dt>
-            <dd>Stores the fastest clean runs locally for the current mode.</dd>
+            <dd>Stores the fastest clean runs and your streaks locally for the current mode.</dd>
+          </div>
+          <div>
+            <dt>Keyboard</dt>
+            <dd>Arrows move, Enter opens, F marks. N new, D daily, S ping, M mark mode, P music.</dd>
           </div>
           <div>
             <dt>Music</dt>

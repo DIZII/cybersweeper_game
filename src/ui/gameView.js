@@ -1,8 +1,27 @@
 import { CUSTOM_LIMITS, getMaxMines, normalizeCustomConfig } from "../game/board.js";
+import { PING_PENALTY_SECONDS } from "../game/leaderboard.js";
 import { getNextMusicTrack } from "../game/music.js";
+
+const RUNNER_NAME_HINT = "Saved on this device for the leaderboard.";
+const LONG_PRESS_MS = 350;
+const LONG_PRESS_MOVE_PX = 10;
+const RESTART_CONFIRM_MS = 2500;
+const ARROW_STEPS = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1]
+};
 
 export function mountGame(options) {
   const boardElement = document.querySelector("#board");
+  const boardFrame = document.querySelector("#boardFrame");
+  const newGameButton = document.querySelector("#newGameButton");
+  const dailyButton = document.querySelector("#dailyButton");
+  const customDetails = document.querySelector("#customDetails");
+  const resultCloseButton = document.querySelector("#resultCloseButton");
+  const modalNewGameButton = document.querySelector("#modalNewGameButton");
+  const statsLine = document.querySelector("#statsLine");
   const runnerNameInput = document.querySelector("#runnerName");
   const runnerNameHint = document.querySelector("#runnerNameHint");
   const statusText = document.querySelector("#statusText");
@@ -39,7 +58,17 @@ export function mountGame(options) {
   let markMode = false;
   let musicPlaying = false;
   let timer = null;
+  let renderedCells = [];
+  let renderedSize = "";
+  let shownResult = null;
+  let focusIndex = 0;
+  let longPress = null;
+  let longPressFired = false;
+  let pendingRestart = null;
 
+  runnerNameInput.value = options.initialRunnerName ?? "";
+  runnerNameHint.textContent = RUNNER_NAME_HINT;
+  customDetails.open = Boolean(options.getGame().config.custom);
   setCustomInputs(options.initialCustomConfig ?? normalizeCustomConfig());
   setMusicControls();
 
@@ -81,55 +110,220 @@ export function mountGame(options) {
 
     renderSegments(presetControls, "[data-preset]", game.config.id);
     renderSegments(scaleControls, "[data-scale]", document.body.dataset.boardScale ?? "standard");
-    renderMusicControls();
     syncMineLimit();
     fitControlLabels();
     renderBoard(game);
+    fitBoard();
     renderLeaderboard();
     renderResult(game);
   }
 
   function renderBoard(game) {
-    const existing = boardElement.children.length === game.board.length;
+    const size = `${game.config.rows}x${game.config.cols}`;
 
-    if (!existing) {
+    if (size !== renderedSize) {
       const cells = game.board.map((cell) => createCellButton(cell, game.config.cols));
       boardElement.replaceChildren(...cells);
+      renderedCells = [];
+      renderedSize = size;
+      focusIndex = 0;
+      cells[0].tabIndex = 0;
     }
+
+    const finished = game.status === "won" || game.status === "lost";
 
     for (const cell of game.board) {
       const button = boardElement.children[cell.index];
-      button.className = getCellClass(cell);
-      button.disabled = game.status === "won" || game.status === "lost";
+      const className = getCellClass(cell);
+      const tile = getCellTile(cell, game.status);
+      const signature = `${className}|${tile}|${finished}`;
+
+      if (renderedCells[cell.index] === signature) {
+        continue;
+      }
+
+      renderedCells[cell.index] = signature;
+      button.className = className;
+      button.disabled = finished;
       button.textContent = getCellText(cell);
-      button.setAttribute("aria-label", getCellLabel(cell));
+      button.setAttribute("aria-label", getCellLabel(cell, tile));
       button.setAttribute("aria-pressed", String(cell.flagged));
-      button.dataset.tile = getCellTile(cell);
+      button.dataset.tile = tile;
     }
+  }
+
+  // Auto scale picks the largest cell that fits the frame; the fixed scales live in CSS.
+  function fitBoard() {
+    if (document.body.dataset.boardScale !== "auto") {
+      boardElement.style.removeProperty("--cell-size");
+      return;
+    }
+
+    const { rows, cols } = options.getGame().config;
+    const frameStyle = window.getComputedStyle(boardFrame);
+    const boardStyle = window.getComputedStyle(boardElement);
+    const edges = (style, sides) =>
+      sides.reduce((sum, side) => sum + Number.parseFloat(style[side]), 0);
+    const horizontal = ["paddingLeft", "paddingRight"];
+    const vertical = ["paddingTop", "paddingBottom"];
+    const stacked = window.matchMedia("(max-width: 920px)").matches;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const width =
+      boardFrame.clientWidth - edges(frameStyle, horizontal) - edges(boardStyle, horizontal) - 2;
+    const height = stacked
+      ? Infinity
+      : window.innerHeight -
+        (boardFrame.getBoundingClientRect().top + window.scrollY) -
+        28 -
+        edges(frameStyle, vertical) -
+        edges(boardStyle, vertical) -
+        3;
+    const fit = Math.floor(Math.min((width - cols + 1) / cols, (height - rows + 1) / rows));
+    // Fingers need more room, so a board that cannot fit scrolls at a tappable size.
+    const smallest = touch && fit < 22 ? 28 : 18;
+
+    boardElement.style.setProperty("--cell-size", `${Math.min(48, Math.max(smallest, fit))}px`);
+  }
+
+  // On narrow screens the field settings sit below the board they rebuild.
+  function showBoard() {
+    if (getRunnerName() && window.matchMedia("(max-width: 920px)").matches) {
+      window.scrollTo({ top: 0 });
+    }
+  }
+
+  function focusCell(index) {
+    boardElement.children[focusIndex]?.setAttribute("tabindex", "-1");
+    focusIndex = index;
+    boardElement.children[index].tabIndex = 0;
+    boardElement.children[index].focus();
+  }
+
+  // Shortcuts sit next to F and the arrows, so a slip must not throw a run away.
+  function restartFromKeyboard(start) {
+    if (options.getGame().status !== "playing" || pendingRestart?.start === start) {
+      clearPendingRestart();
+      start();
+      return;
+    }
+
+    clearPendingRestart();
+    statusText.textContent = "Press again to abandon run";
+    pendingRestart = {
+      start,
+      timeout: window.setTimeout(() => {
+        pendingRestart = null;
+        statusText.textContent = getStatusText(options.getGame());
+      }, RESTART_CONFIRM_MS)
+    };
+  }
+
+  function clearPendingRestart() {
+    window.clearTimeout(pendingRestart?.timeout);
+    pendingRestart = null;
+  }
+
+  function handleShortcut(event) {
+    if (
+      event.repeat ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      !helpModal.hidden ||
+      event.target.closest("input, select, textarea")
+    ) {
+      return;
+    }
+
+    // Physical key codes keep the shortcuts working on non-Latin layouts.
+    const shortcuts = {
+      KeyN: () => restartFromKeyboard(options.onNewGame),
+      KeyD: () => restartFromKeyboard(options.onDailyGame),
+      KeyS: () => scanButton.click(),
+      KeyM: () => markModeButton.click(),
+      KeyP: () => musicToggleButton.click()
+    };
+
+    if (Object.hasOwn(shortcuts, event.code)) {
+      event.preventDefault();
+      shortcuts[event.code]();
+    }
+  }
+
+  function startLongPress(event) {
+    cancelLongPress();
+    longPressFired = false;
+    const cell = event.target.closest(".cell");
+
+    if (event.pointerType === "mouse" || !cell) {
+      return;
+    }
+
+    longPress = {
+      x: event.clientX,
+      y: event.clientY,
+      timeout: window.setTimeout(() => {
+        longPress = null;
+        longPressFired = true;
+        navigator.vibrate?.(25);
+        options.onFlag(Number(cell.dataset.index));
+      }, LONG_PRESS_MS)
+    };
+  }
+
+  function cancelLongPress() {
+    window.clearTimeout(longPress?.timeout);
+    longPress = null;
+  }
+
+  function closeResult() {
+    resultModal.hidden = true;
+    newGameButton.focus({ preventScroll: true });
   }
 
   function renderResult(game) {
     if (game.status !== "won" && game.status !== "lost") {
       resultModal.hidden = true;
+      shownResult = null;
       return;
     }
 
-    const elapsed = options.getElapsedSeconds(game);
+    // Rendering again must not reopen a result the player closed to study the board.
+    if (shownResult === game.endedAt) {
+      return;
+    }
+
+    shownResult = game.endedAt;
     resultModal.hidden = false;
     resultModal.dataset.state = game.status;
     resultKicker.textContent = game.status === "won" ? "Cipher cracked" : "Trace detected";
     resultTitle.textContent = game.status === "won" ? "Access granted" : "Network errors exposed";
     resultText.textContent =
       game.status === "won"
-        ? `Cipher cracked in ${elapsed}s with ${game.moves} probes.`
-        : `The run failed after ${game.moves} probes. Error nodes are now visible on the grid.`;
+        ? getWinText(game, options.getLastResult(), options.getElapsedSeconds(game))
+        : `The run failed after ${plural(game.moves, "probe")}. Error nodes are now visible on the grid.`;
+    modalNewGameButton.focus({ preventScroll: true });
   }
 
   function bindEvents() {
+    boardElement.addEventListener("pointerdown", startLongPress);
+    boardElement.addEventListener("pointerup", cancelLongPress);
+    boardElement.addEventListener("pointercancel", cancelLongPress);
+    boardElement.addEventListener("pointermove", (event) => {
+      if (
+        longPress &&
+        Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > LONG_PRESS_MOVE_PX
+      ) {
+        cancelLongPress();
+      }
+    });
+
     boardElement.addEventListener("click", (event) => {
       const cell = event.target.closest(".cell");
 
-      if (!cell) {
+      // The click that ends a long press has already placed its flag.
+      if (!cell || longPressFired) {
+        longPressFired = false;
         return;
       }
 
@@ -158,7 +352,22 @@ export function mountGame(options) {
       }
 
       event.preventDefault();
+
+      // Android also sends contextmenu for a long press.
+      if (longPressFired) {
+        return;
+      }
+
+      cancelLongPress();
       options.onFlag(Number(cell.dataset.index));
+    });
+
+    boardElement.addEventListener("focusin", (event) => {
+      const index = Number(event.target.dataset.index);
+
+      if (index !== focusIndex) {
+        focusCell(index);
+      }
     });
 
     boardElement.addEventListener("keydown", (event) => {
@@ -168,15 +377,33 @@ export function mountGame(options) {
         return;
       }
 
-      if (event.key.toLowerCase() === "f") {
+      longPressFired = false;
+
+      if (event.code === "KeyF" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         options.onFlag(Number(cell.dataset.index));
+        return;
+      }
+
+      const step = ARROW_STEPS[event.key];
+
+      if (step) {
+        event.preventDefault();
+        const { rows, cols } = options.getGame().config;
+        const row = Math.floor(focusIndex / cols) + step[0];
+        const col = (focusIndex % cols) + step[1];
+
+        if (row >= 0 && row < rows && col >= 0 && col < cols) {
+          focusCell(row * cols + col);
+        }
       }
     });
 
-    document.querySelector("#newGameButton").addEventListener("click", options.onNewGame);
-    document.querySelector("#modalNewGameButton").addEventListener("click", options.onNewGame);
-    document.querySelector("#dailyButton").addEventListener("click", options.onDailyGame);
+    newGameButton.addEventListener("click", options.onNewGame);
+    modalNewGameButton.addEventListener("click", options.onNewGame);
+    dailyButton.addEventListener("click", options.onDailyGame);
+    resultCloseButton.addEventListener("click", closeResult);
+    customDetails.addEventListener("toggle", fitControlLabels);
     scanButton.addEventListener("click", options.onScan);
     musicToggleButton.addEventListener("click", toggleMusic);
     musicTrackSelect.addEventListener("change", () => {
@@ -205,9 +432,16 @@ export function mountGame(options) {
     });
 
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !helpModal.hidden) {
-        closeHelp();
+      if (event.key === "Escape") {
+        if (!helpModal.hidden) {
+          closeHelp();
+        } else if (!resultModal.hidden) {
+          closeResult();
+        }
+        return;
       }
+
+      handleShortcut(event);
     });
 
     markModeButton.addEventListener("click", () => {
@@ -217,7 +451,8 @@ export function mountGame(options) {
 
     runnerNameInput.addEventListener("input", () => {
       runnerNameInput.classList.remove("input-error");
-      runnerNameHint.textContent = "Required before each cipher run.";
+      runnerNameHint.textContent = RUNNER_NAME_HINT;
+      options.onRunnerNameChange?.(getRunnerName());
     });
 
     presetControls.addEventListener("click", (event) => {
@@ -225,6 +460,7 @@ export function mountGame(options) {
 
       if (button) {
         options.onPresetChange(button.dataset.preset);
+        showBoard();
       }
     });
 
@@ -233,6 +469,7 @@ export function mountGame(options) {
       const config = normalizeCustomConfig(getCustomInputConfig());
       setCustomInputs(config);
       options.onCustomField(config);
+      showBoard();
     });
 
     for (const input of [customRowsInput, customColsInput, customMinesInput]) {
@@ -247,8 +484,12 @@ export function mountGame(options) {
       }
     });
 
-    window.addEventListener("resize", fitControlLabels);
+    window.addEventListener("resize", () => {
+      fitControlLabels();
+      fitBoard();
+    });
     document.fonts?.ready.then(fitControlLabels);
+    document.fonts?.ready.then(fitBoard);
   }
 
   function openHelp() {
@@ -386,20 +627,24 @@ export function mountGame(options) {
     if (name) {
       runnerNameInput.value = name;
       runnerNameInput.classList.remove("input-error");
-      runnerNameHint.textContent = "Required before each cipher run.";
+      runnerNameHint.textContent = RUNNER_NAME_HINT;
       return name;
     }
 
     runnerNameInput.classList.add("input-error");
     runnerNameHint.textContent = "Enter a runner alias before starting.";
+    statusText.textContent = "Enter alias first";
     runnerNameInput.focus();
     return "";
   }
 
   function renderLeaderboard() {
     const game = options.getGame();
-    const entries = options.getLeaderboard(game.config);
-    leaderboardMode.textContent = options.getModeLabel(game.config);
+    const entries = options.getLeaderboard(game);
+    const stats = options.getStats(game);
+    const latest = options.getLastResult()?.entry;
+    leaderboardMode.textContent = options.getModeLabel(game);
+    statsLine.textContent = `${plural(stats.played, "run")} / ${plural(stats.won, "win")} / best streak ${stats.bestStreak}`;
 
     if (entries.length === 0) {
       const item = document.createElement("li");
@@ -416,9 +661,12 @@ export function mountGame(options) {
         const result = document.createElement("strong");
         const moves = document.createElement("span");
 
+        item.classList.toggle("latest", entry === latest);
         name.textContent = entry.name;
         result.textContent = `${entry.seconds}s`;
-        moves.textContent = `${entry.moves} probes`;
+        moves.textContent = entry.pings
+          ? `${plural(entry.moves, "probe")}, ${plural(entry.pings, "ping")} (+${entry.pings * PING_PENALTY_SECONDS}s)`
+          : `${plural(entry.moves, "probe")}`;
 
         item.append(name, result, moves);
         return item;
@@ -482,7 +730,7 @@ function clampVolume(value) {
 }
 
 function fitControlLabels() {
-  for (const button of document.querySelectorAll(".control-deck button, .music-group button")) {
+  for (const button of document.querySelectorAll(".control-deck button, .toolbar button, .music-group button")) {
     if (button.offsetParent == null) {
       continue;
     }
@@ -507,6 +755,7 @@ function createCellButton(cell, cols) {
   const button = document.createElement("button");
   button.className = "cell";
   button.type = "button";
+  button.tabIndex = -1;
   button.dataset.index = cell.index;
   button.setAttribute("role", "gridcell");
   button.setAttribute("aria-rowindex", String(cell.row + 1));
@@ -565,7 +814,11 @@ function getCellText(cell) {
   return "";
 }
 
-function getCellTile(cell) {
+function getCellTile(cell, status) {
+  if (cell.flagged && !cell.mine && status === "lost") {
+    return "wrong-flag";
+  }
+
   if (cell.flagged && !cell.revealed) {
     return "flag";
   }
@@ -593,7 +846,11 @@ function getCellTile(cell) {
   return "empty";
 }
 
-function getCellLabel(cell) {
+function getCellLabel(cell, tile) {
+  if (tile === "wrong-flag") {
+    return `Wrong flag at node ${cell.row + 1}, ${cell.col + 1}`;
+  }
+
   if (cell.flagged && !cell.revealed) {
     return `Flagged node ${cell.row + 1}, ${cell.col + 1}`;
   }
@@ -619,6 +876,23 @@ function renderSegments(container, selector, activeValue) {
     button.classList.toggle("active", value === activeValue);
     button.setAttribute("aria-pressed", String(value === activeValue));
   }
+}
+
+function plural(count, word) {
+  return `${count} ${count === 1 ? word : `${word}s`}`;
+}
+
+function getWinText(game, result, elapsedSeconds) {
+  if (result?.practice) {
+    return `Practice run: ${elapsedSeconds}s with ${plural(game.moves, "probe")}. Only your first try at the daily cipher is ranked.`;
+  }
+
+  const { entry, rank } = result;
+  const penalty = entry.pings
+    ? ` That includes +${entry.pings * PING_PENALTY_SECONDS}s for ${plural(entry.pings, "ping")}.`
+    : "";
+  const place = rank === 1 ? " New best time!" : rank > 1 ? ` Rank ${rank} on this board.` : "";
+  return `Cipher cracked in ${entry.seconds}s with ${plural(entry.moves, "probe")}.${penalty}${place}`;
 }
 
 function getStatusText(game) {

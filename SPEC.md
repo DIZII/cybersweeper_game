@@ -22,7 +22,9 @@ Project-specific rules:
 - The first reveal also protects neighboring cells when the board has enough space.
 - A seeded board is generated only after the first reveal, using the seed and first cell index.
 - Safe ping highlights one safe hidden cell and consumes one ping charge.
-- Daily cipher uses a date-based seed for the current local day.
+- Each safe ping adds 10 seconds to the ranked time.
+- Daily cipher uses a date-based seed for the current local day and opens the centre cell, so the board does not depend on the first click. The clock starts on the player's first move.
+- Only the first try at each daily cipher is ranked; daily runs have their own leaderboard.
 
 ## Scope
 
@@ -84,6 +86,7 @@ Project-specific rules:
 - The first clicked cell is safe for every preset.
 - A network error reveal ends the game with a loss state.
 - Revealing all safe cells ends the game with a win state.
+- Daily games reproduce the same error layout for every player on that date.
 - Seeded games reproduce the same error layout for the same first reveal.
 - Winning runs are ranked by time, then probe count, per mode.
 - Music volume defaults to 20% and can be changed by the player.

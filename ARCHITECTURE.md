@@ -21,10 +21,12 @@ index.html
       src/game/board.js
       src/game/rng.js
     src/game/leaderboard.js
+    src/game/stats.js
     src/ui/gameView.js
   src/styles.css
 tests/engine.test.js
 tests/leaderboard.test.js
+tests/stats.test.js
 scripts/build.mjs
 scripts/serve.mjs
 .github/workflows/pages.yml
@@ -55,7 +57,7 @@ The board uses SVG tiles for hidden cells, revealed cells, flags, and question m
 
 ### Store Local Leaderboards
 
-Leaderboards are stored in `localStorage` and keyed by mode. Presets use stable preset ids, while custom boards include rows, columns, and error count in the key. The leaderboard model is isolated in `src/game/leaderboard.js` so sorting and name normalization are unit-testable without a browser.
+Leaderboards are stored in `localStorage` and keyed by mode. Presets use stable preset ids, while custom boards include rows, columns, and error count in the key. Daily runs are keyed by date and preset. The leaderboard model is isolated in `src/game/leaderboard.js` so sorting and name normalization are unit-testable without a browser.
 
 ### Keep Audio Static and User-Started
 
