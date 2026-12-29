@@ -69,4 +69,12 @@ jobs:
 
       - name: Deploy
         if: steps.config.outputs.ready
-        run: $WRANGLER deploy
+        run: |
+          $WRANGLER deploy | tee deploy.log
+          grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1 > url.txt
+
+      - name: Check the live server
+        if: steps.config.outputs.ready
+        run: |
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors \
+            "$(cat url.txt)/api/leaderboard?mode=preset:scout" | jq -e '.entries | type == "array"'

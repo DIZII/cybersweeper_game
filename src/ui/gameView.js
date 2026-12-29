@@ -26,6 +26,8 @@ export function mountGame(options) {
   const playerKeyDetails = document.querySelector("#playerKeyDetails");
   const playerKeyForm = document.querySelector("#playerKeyForm");
   const playerKeyInput = document.querySelector("#playerKey");
+  const playerKeyShow = document.querySelector("#playerKeyShow");
+  const playerKeyValue = document.querySelector("#playerKeyValue");
   const playerKeyCopy = document.querySelector("#playerKeyCopy");
   const playerKeyHint = document.querySelector("#playerKeyHint");
   const resultOnline = document.querySelector("#resultOnline");
@@ -416,15 +418,14 @@ export function mountGame(options) {
     modalNewGameButton.addEventListener("click", options.onNewGame);
     dailyButton.addEventListener("click", options.onDailyGame);
     resultCloseButton.addEventListener("click", closeResult);
+    playerKeyShow.addEventListener("click", () => showPlayerKey(playerKeyValue.hidden));
     playerKeyCopy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(options.getPlayerKey());
         playerKeyHint.textContent = "Key copied. Keep it private: whoever has it plays as you.";
       } catch {
-        // No clipboard access: show the key so it can be copied by hand.
-        playerKeyInput.value = options.getPlayerKey();
-        playerKeyInput.select();
-        playerKeyHint.textContent = "Copy the key from the field above. Keep it private.";
+        showPlayerKey(true);
+        playerKeyHint.textContent = "Select and copy the key above. Keep it private.";
       }
     });
     playerKeyForm.addEventListener("submit", (event) => {
@@ -437,6 +438,7 @@ export function mountGame(options) {
 
       if (accepted) {
         playerKeyInput.value = "";
+        showPlayerKey(false);
       }
     });
     playerKeyDetails.addEventListener("toggle", fitControlLabels);
@@ -535,6 +537,13 @@ export function mountGame(options) {
     });
     document.fonts?.ready.then(fitControlLabels);
     document.fonts?.ready.then(fitBoard);
+  }
+
+  function showPlayerKey(visible) {
+    playerKeyValue.hidden = !visible;
+    playerKeyValue.textContent = visible ? options.getPlayerKey() : "";
+    playerKeyShow.textContent = visible ? "Hide my key" : "Show my key";
+    playerKeyShow.setAttribute("aria-pressed", String(visible));
   }
 
   function openHelp() {

@@ -1178,6 +1178,18 @@ details[open] summary {
   margin-top: 10px;
 }
 
+.player-key-value {
+  color: var(--accent);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.78rem;
+  user-select: all;
+  word-break: break-all;
+}
+
+.player-key-value[hidden] {
+  display: none;
+}
+
 .player-key summary {
   color: var(--muted);
   font-size: 0.72rem;
