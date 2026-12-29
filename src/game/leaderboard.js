@@ -1,4 +1,16 @@
+import { getPingsUsed } from "./engine.js";
+
 export const LEADERBOARD_LIMIT = 8;
+export const PING_PENALTY_SECONDS = 10;
+
+export function getGameModeKey(game) {
+  return game.daily ? `${game.daily}:${game.config.id}` : getModeKey(game.config);
+}
+
+export function getGameModeLabel(game) {
+  const label = getModeLabel(game.config);
+  return game.daily ? `Daily ${game.daily.replace("daily-", "")} / ${label}` : label;
+}
 
 export function getModeKey(config) {
   if (config.custom) {
@@ -17,13 +29,16 @@ export function getModeLabel(config) {
 }
 
 export function createLeaderboardEntry({ name, game, elapsedSeconds, completedAt = Date.now() }) {
+  const pings = getPingsUsed(game);
+
   return {
     completedAt,
     errors: game.config.mines,
-    modeKey: getModeKey(game.config),
+    modeKey: getGameModeKey(game),
     moves: game.moves,
     name: normalizeRunnerName(name),
-    seconds: elapsedSeconds
+    pings,
+    seconds: Math.round((elapsedSeconds + pings * PING_PENALTY_SECONDS) * 10) / 10
   };
 }
 
@@ -46,7 +61,7 @@ function compareEntries(left, right) {
     left.seconds - right.seconds ||
     left.moves - right.moves ||
     left.errors - right.errors ||
-    right.completedAt - left.completedAt
+    left.completedAt - right.completedAt
   );
 }
 

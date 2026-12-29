@@ -3,9 +3,10 @@ import {
   createEmptyBoard,
   getNeighbors,
   getPreset,
-  normalizeCustomConfig
+  normalizeCustomConfig,
+  toIndex
 } from "./board.js";
-import { createSeed } from "./rng.js";
+import { createSeed, dailySeed } from "./rng.js";
 
 export function createGame(options = {}) {
   const config = options.config ? normalizeCustomConfig(options.config) : getPreset(options.presetId);
@@ -14,6 +15,7 @@ export function createGame(options = {}) {
   return {
     config,
     seed,
+    daily: null,
     board: createEmptyBoard(config.rows, config.cols),
     generated: false,
     status: "ready",
@@ -25,6 +27,25 @@ export function createGame(options = {}) {
     scansLeft: config.scans,
     lastScanIndex: null
   };
+}
+
+// Every player gets the same daily board, so it cannot depend on the first click.
+// The centre is opened for them instead, and the clock waits for their first move.
+export function createDailyGame(presetId, date = new Date()) {
+  const seed = dailySeed(date);
+  const game = createGame({ presetId, seed });
+  const { rows, cols, mines } = game.config;
+  const startIndex = toIndex(Math.floor(rows / 2), Math.floor(cols / 2), cols);
+
+  return revealSafeRegion(
+    {
+      ...game,
+      daily: seed,
+      board: buildBoard({ rows, cols, mines, seed, safeIndex: startIndex }),
+      generated: true
+    },
+    startIndex
+  );
 }
 
 export function revealCell(game, index, now = Date.now()) {
@@ -43,14 +64,17 @@ export function revealCell(game, index, now = Date.now()) {
       safeIndex: index
     });
     next.generated = true;
-    next.status = "playing";
-    next.startedAt = now;
   }
 
   const target = next.board[index];
 
   if (target.revealed || target.flagged) {
     return game;
+  }
+
+  if (next.status === "ready") {
+    next.status = "playing";
+    next.startedAt = now;
   }
 
   next.moves += 1;
@@ -123,13 +147,16 @@ export function revealAround(game, index, now = Date.now()) {
     return game;
   }
 
-  return neighbors.reduce((current, neighborIndex) => {
-    if (current.status !== "playing" || current.board[neighborIndex].flagged) {
+  const next = neighbors.reduce((current, neighborIndex) => {
+    if (!canAct(current) || current.board[neighborIndex].flagged) {
       return current;
     }
 
     return revealCell(current, neighborIndex, now);
   }, game);
+
+  // A chord is one click, however many cells it opens.
+  return next === game ? game : { ...next, moves: game.moves + 1 };
 }
 
 export function scanSafeCell(game) {
@@ -162,12 +189,19 @@ export function scanSafeCell(game) {
 }
 
 export function getElapsedSeconds(game, now = Date.now()) {
-  if (!game.startedAt) {
+  return Math.floor(getElapsedMs(game, now) / 1000);
+}
+
+export function getElapsedMs(game, now = Date.now()) {
+  if (game.startedAt == null) {
     return 0;
   }
 
-  const end = game.endedAt ?? now;
-  return Math.floor((end - game.startedAt) / 1000);
+  return Math.max(0, (game.endedAt ?? now) - game.startedAt);
+}
+
+export function getPingsUsed(game) {
+  return game.config.scans - game.scansLeft;
 }
 
 function cloneGame(game) {

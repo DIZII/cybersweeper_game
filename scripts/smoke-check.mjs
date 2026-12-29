@@ -21,7 +21,7 @@ const [html, css, view, boardModel, musicModel, main, leaderboard, readme, deplo
 const fontStat = await stat(resolve(root, "assets/fonts/Orbitron-VariableFont_wght.ttf"));
 assert.ok(fontStat.size > 0, "Orbitron variable font should exist");
 
-const cyberBackground = await stat(resolve(root, "assets/cyberpunk-grid-bg.png"));
+const cyberBackground = await stat(resolve(root, "assets/cyberpunk-grid-bg.webp"));
 assert.ok(cyberBackground.size > 0, "Cyberpunk background image should exist");
 
 const networkError = await stat(resolve(root, "assets/network-error.png"));
@@ -123,7 +123,7 @@ assert.match(css, /\.help-dialog/, "Help dialog styles should exist");
 assert.match(css, /@font-face\s*{[^}]*font-family:\s*"Orbitron"/s, "Orbitron font face should be declared");
 assert.match(css, /font-family:\s*"Orbitron"/, "Orbitron should be the site font");
 assert.match(css, /body\[data-theme="cyber"\]/, "Cyber theme styles should exist");
-assert.match(css, /cyberpunk-grid-bg\.png/, "Cyber background should be referenced by CSS");
+assert.match(css, /cyberpunk-grid-bg\.webp/, "Cyber background should be referenced by CSS");
 assert.match(css, /network-error\.png/, "Network error asset should be used for error cells");
 assert.match(css, /linear-gradient\(135deg,\s*rgba\(255,\s*253,\s*234,\s*0\.36\)/, "Opened cells should be lighter than hidden cells");
 assert.match(css, /\.leaderboard-deck/, "Leaderboard rail styles should exist");
@@ -145,7 +145,7 @@ assert.match(css, /body\[data-board-scale="large"\] \.board/, "Large board scale
 assert.match(css, /color-mix\(in srgb,\s*var\(--panel\) 72%,\s*transparent\)/, "Cyber panels should let the background show through");
 assert.match(css, /backdrop-filter:\s*blur\(5px\)/, "Transparent cyber panels should keep text readable");
 assert.match(css, /body\[data-theme="cyber"\] \.game-layout\s*{[^}]*grid-template-columns:\s*310px minmax\(0,\s*1fr\) 280px/s, "Cyber layout should place controls left and leaderboard right");
-assert.match(css, /body\[data-theme="cyber"\] \.action-grid\s*{[^}]*grid-template-columns:\s*1fr/s, "Cyber action controls should have room for labels");
+assert.match(html, /class="toolbar"[\s\S]*id="newGameButton"[\s\S]*id="board"/, "Game actions should sit right above the board");
 assert.match(css, /\.control-deck\s*{[^}]*font-weight:\s*400/s, "Right menu should use regular text weight");
 assert.match(css, /\.control-deck h2\s*{[^}]*font-weight:\s*800/s, "Right menu headings should stay bold");
 assert.match(css, /\.control-deck \.segment,[\s\S]*?font-weight:\s*400/s, "Right menu controls should use regular weight");
@@ -161,7 +161,7 @@ assert.match(main, /cipher-sweeper-leaderboards/, "Leaderboards should persist l
 assert.match(main, /cipher-sweeper-music-volume/, "Music volume should persist locally");
 assert.match(main, /DEFAULT_MUSIC_VOLUME\s*=\s*20/, "Music volume should default to 20%");
 assert.match(main, /assets\/music\/glory\.mp3/, "Music track assets should be registered");
-assert.match(main, /recordWinIfNeeded/, "Winning runs should be recorded");
+assert.match(main, /recordFinishedGame/, "Winning runs should be recorded");
 assert.match(leaderboard, /getModeKey/, "Leaderboard mode keys should exist");
 assert.match(leaderboard, /addLeaderboardEntry/, "Leaderboard insertion should exist");
 assert.match(leaderboard, /normalizeRunnerName/, "Runner names should be normalized");

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getMaxMines, getNeighbors, normalizeCustomConfig, PRESETS } from "../src/game/board.js";
 import {
+  createDailyGame,
   createGame,
+  getElapsedMs,
+  getPingsUsed,
   revealAround,
   revealCell,
   scanSafeCell,
@@ -139,4 +142,57 @@ test("custom boards use requested dimensions and generate safely", () => {
   assert.equal(game.board.length, 96);
   assert.equal(game.board[13].mine, false);
   assert.equal(game.board.filter((cell) => cell.mine).length, 24);
+});
+
+test("daily board is the same for everyone and starts the clock on the first move", () => {
+  const date = new Date(2026, 11, 29);
+  const daily = createDailyGame("scout", date);
+  const again = createDailyGame("scout", date);
+
+  assert.deepEqual(daily.board, again.board);
+  assert.equal(daily.daily, "daily-2026-12-29");
+  assert.equal(daily.board[40].revealed, true);
+  assert.equal(daily.status, "ready");
+  assert.equal(getElapsedMs(daily, 9000), 0);
+
+  const safe = daily.board.find((cell) => !cell.mine && !cell.revealed);
+  const started = revealCell(daily, safe.index, 1000);
+
+  assert.equal(started.status, "playing");
+  assert.equal(getElapsedMs(started, 2500), 1500);
+  assert.deepEqual(
+    started.board.map((cell) => cell.mine),
+    daily.board.map((cell) => cell.mine)
+  );
+});
+
+test("a chord opens the unflagged neighbors and counts as one move", () => {
+  let game = revealCell(createGame({ presetId: "relay", seed: "chord-moves" }), 99, 1000);
+  const neighborsOf = (cell) => getNeighbors(cell.index, game.config.rows, game.config.cols);
+  const clue = game.board.find(
+    (cell) =>
+      cell.revealed &&
+      cell.adjacent > 0 &&
+      neighborsOf(cell).filter((index) => !game.board[index].revealed && !game.board[index].mine)
+        .length > 1
+  );
+
+  assert.ok(clue, "seed should produce a clue with several safe hidden neighbors");
+
+  for (const index of neighborsOf(clue)) {
+    if (game.board[index].mine) {
+      game = toggleFlag(game, index);
+    }
+  }
+
+  const after = revealAround(game, clue.index, 2000);
+
+  assert.ok(after.revealed > game.revealed);
+  assert.equal(after.moves, game.moves + 1);
+});
+
+test("pings used are counted", () => {
+  const game = scanSafeCell(revealCell(createGame({ presetId: "relay", seed: "scan" }), 30, 1000));
+
+  assert.equal(getPingsUsed(game), 1);
 });
