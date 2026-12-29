@@ -16,7 +16,7 @@ import {
 } from "./game/leaderboard.js";
 import { applyMove, MOVES } from "./game/replay.js";
 import { getStats, recordResult } from "./game/stats.js";
-import { createOnlineClient } from "./net/online.js";
+import { createOnlineClient, parsePlayerKey } from "./net/online.js";
 import { mountGame } from "./ui/gameView.js";
 
 const PRESET_STORAGE_KEY = "cipher-sweeper-preset";
@@ -27,7 +27,7 @@ const LEADERBOARD_STORAGE_KEY = "cipher-sweeper-leaderboards";
 const STATS_STORAGE_KEY = "cipher-sweeper-stats";
 const DAILY_ATTEMPTS_STORAGE_KEY = "cipher-sweeper-daily-attempts";
 const RUNNER_NAME_STORAGE_KEY = "cipher-sweeper-runner-name";
-const PLAYER_ID_STORAGE_KEY = "cipher-sweeper-player-id";
+const PLAYER_KEY_STORAGE_KEY = "cipher-sweeper-player-key";
 const MUSIC_TRACK_STORAGE_KEY = "cipher-sweeper-music-track";
 const MUSIC_VOLUME_STORAGE_KEY = "cipher-sweeper-music-volume";
 const DEFAULT_MUSIC_VOLUME = 20;
@@ -64,7 +64,8 @@ let moveLog = [];
 // The server's record of the current game: { id, started } once it is known.
 let onlineRun = null;
 let onlineBoard = { mode: null, state: "loading", entries: [] };
-const online = ONLINE_API_URL ? createOnlineClient(ONLINE_API_URL, getPlayerId()) : null;
+let playerKey = getPlayerKey();
+const online = ONLINE_API_URL ? createOnlineClient(ONLINE_API_URL, () => playerKey) : null;
 
 const view = mountGame({
   presets: PRESETS,
@@ -79,6 +80,30 @@ const view = mountGame({
   hasOnline: Boolean(online),
   canRankOnline: (currentGame) => !currentGame.config.custom,
   getOnlineBoard: () => onlineBoard,
+  getPlayerKey: () => playerKey,
+  // The key is all that ties online results to a player; there are no accounts.
+  onPlayerKeyChange(text) {
+    const key = parsePlayerKey(text);
+
+    if (!key) {
+      return false;
+    }
+
+    if (key !== playerKey) {
+      playerKey = key;
+      save(PLAYER_KEY_STORAGE_KEY, key);
+      // The current run belongs to the old key, so it stays on this device.
+      onlineRun = null;
+
+      if (game.status === "ready") {
+        prepareOnlineGame();
+      }
+
+      refreshOnlineBoard();
+    }
+
+    return true;
+  },
   onOnlineRetry: () => refreshOnlineBoard(),
   getStats: (currentGame) => getStats(stats, getGameModeKey(currentGame)),
   getModeLabel: getGameModeLabel,
@@ -320,16 +345,16 @@ async function refreshOnlineBoard() {
   view.render();
 }
 
-function getPlayerId() {
-  const saved = localStorage.getItem(PLAYER_ID_STORAGE_KEY);
+function getPlayerKey() {
+  const saved = parsePlayerKey(localStorage.getItem(PLAYER_KEY_STORAGE_KEY));
 
   if (saved) {
     return saved;
   }
 
-  const id = crypto.randomUUID();
-  save(PLAYER_ID_STORAGE_KEY, id);
-  return id;
+  const key = crypto.randomUUID();
+  save(PLAYER_KEY_STORAGE_KEY, key);
+  return key;
 }
 
 function getInitialGameOptions() {

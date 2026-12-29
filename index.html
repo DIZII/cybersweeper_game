@@ -124,6 +124,20 @@
             <p class="custom-hint" id="runnerNameHint">
               Saved on this device for the leaderboard.
             </p>
+            <details class="player-key" id="playerKeyDetails" hidden>
+              <summary>Player key</summary>
+              <form class="custom-field-form" id="playerKeyForm">
+                <button class="command" id="playerKeyCopy" type="button">Copy my key</button>
+                <label class="field-input" for="playerKey">
+                  <span>Key from another browser</span>
+                  <input id="playerKey" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <button class="command" type="submit">Use this key</button>
+                <p class="custom-hint" id="playerKeyHint" aria-live="polite">
+                  Save the key to keep your online results after clearing the browser or on another device.
+                </p>
+              </form>
+            </details>
           </section>
 
           <section class="control-group">

@@ -1,3 +1,4 @@
+import { isAliasAllowed } from "../../src/game/aliasFilter.js";
 import { PRESETS } from "../../src/game/board.js";
 import { getPingsUsed } from "../../src/game/engine.js";
 import { normalizeRunnerName, PING_PENALTY_SECONDS } from "../../src/game/leaderboard.js";
@@ -125,6 +126,10 @@ async function finishRun(db, { id, player, name, log }) {
 
   if (!runnerName) {
     throw new ApiError(400, "name_required");
+  }
+
+  if (!isAliasAllowed(runnerName)) {
+    throw new ApiError(400, "name_not_allowed");
   }
 
   const run = await db

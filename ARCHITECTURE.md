@@ -69,6 +69,8 @@ The online leaderboard is a Cloudflare Worker with a D1 database, in `worker/`. 
 
 This stops made-up results, not a program that really solves the board: the browser has to know the seed to play. The online part is off until `src/config.js` has a server address, and a game never waits for the server.
 
+There are no accounts. A random player key in `localStorage` ties online results to a player, and the player can copy it to another browser. The server never returns it.
+
 ### Keep Audio Static and User-Started
 
 The soundtrack uses bundled MP3 assets in `assets/music/` and a plain HTML audio element. Playback starts only after the player presses the music control, which keeps the app compatible with browser autoplay policies. Track and volume preferences are stored in `localStorage`, with volume defaulting to 20%.

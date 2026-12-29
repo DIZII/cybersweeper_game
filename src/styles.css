@@ -1174,6 +1174,15 @@ details[open] summary {
   margin-bottom: 12px;
 }
 
+.player-key {
+  margin-top: 10px;
+}
+
+.player-key summary {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
 .scale-segmented {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

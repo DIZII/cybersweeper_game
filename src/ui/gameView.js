@@ -1,3 +1,4 @@
+import { isAliasAllowed } from "../game/aliasFilter.js";
 import { CUSTOM_LIMITS, getMaxMines, normalizeCustomConfig } from "../game/board.js";
 import { PING_PENALTY_SECONDS } from "../game/leaderboard.js";
 import { getNextMusicTrack } from "../game/music.js";
@@ -22,6 +23,11 @@ export function mountGame(options) {
   const resultCloseButton = document.querySelector("#resultCloseButton");
   const modalNewGameButton = document.querySelector("#modalNewGameButton");
   const boardTabs = document.querySelector("#boardTabs");
+  const playerKeyDetails = document.querySelector("#playerKeyDetails");
+  const playerKeyForm = document.querySelector("#playerKeyForm");
+  const playerKeyInput = document.querySelector("#playerKey");
+  const playerKeyCopy = document.querySelector("#playerKeyCopy");
+  const playerKeyHint = document.querySelector("#playerKeyHint");
   const resultOnline = document.querySelector("#resultOnline");
   const statsLine = document.querySelector("#statsLine");
   const runnerNameInput = document.querySelector("#runnerName");
@@ -70,6 +76,7 @@ export function mountGame(options) {
   let showOnline = options.hasOnline;
 
   boardTabs.hidden = !options.hasOnline;
+  playerKeyDetails.hidden = !options.hasOnline;
   runnerNameInput.value = options.initialRunnerName ?? "";
   runnerNameHint.textContent = RUNNER_NAME_HINT;
   customDetails.open = Boolean(options.getGame().config.custom);
@@ -409,6 +416,30 @@ export function mountGame(options) {
     modalNewGameButton.addEventListener("click", options.onNewGame);
     dailyButton.addEventListener("click", options.onDailyGame);
     resultCloseButton.addEventListener("click", closeResult);
+    playerKeyCopy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(options.getPlayerKey());
+        playerKeyHint.textContent = "Key copied. Keep it private: whoever has it plays as you.";
+      } catch {
+        // No clipboard access: show the key so it can be copied by hand.
+        playerKeyInput.value = options.getPlayerKey();
+        playerKeyInput.select();
+        playerKeyHint.textContent = "Copy the key from the field above. Keep it private.";
+      }
+    });
+    playerKeyForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const accepted = options.onPlayerKeyChange(playerKeyInput.value);
+      playerKeyInput.classList.toggle("input-error", !accepted);
+      playerKeyHint.textContent = accepted
+        ? "Key accepted. New online runs count for that player."
+        : "That is not a valid key.";
+
+      if (accepted) {
+        playerKeyInput.value = "";
+      }
+    });
+    playerKeyDetails.addEventListener("toggle", fitControlLabels);
     boardTabs.addEventListener("click", (event) => {
       const tab = event.target.closest("[data-board]");
 
@@ -638,7 +669,9 @@ export function mountGame(options) {
   function requireRunnerName() {
     const name = getRunnerName();
 
-    if (name) {
+    const allowed = isAliasAllowed(name);
+
+    if (name && allowed) {
       runnerNameInput.value = name;
       runnerNameInput.classList.remove("input-error");
       runnerNameHint.textContent = RUNNER_NAME_HINT;
@@ -646,8 +679,10 @@ export function mountGame(options) {
     }
 
     runnerNameInput.classList.add("input-error");
-    runnerNameHint.textContent = "Enter a runner alias before starting.";
-    statusText.textContent = "Enter alias first";
+    runnerNameHint.textContent = allowed
+      ? "Enter a runner alias before starting."
+      : "This alias is not allowed. Choose another one.";
+    statusText.textContent = allowed ? "Enter alias first" : "Choose another alias";
     runnerNameInput.focus();
     return "";
   }
