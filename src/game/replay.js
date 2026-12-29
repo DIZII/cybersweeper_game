@@ -1,4 +1,5 @@
 import { createDailyGame, createGame, revealAround, revealCell, scanSafeCell, toggleFlag } from "./engine.js";
+import { isSolvable, MAX_ATTEMPTS } from "./solver.js";
 
 export const MOVES = Object.freeze({
   reveal: "r",
@@ -26,12 +27,20 @@ export function applyMove(game, type, index, now) {
 
 // Plays a log of [type, cell index, milliseconds since the first move] and
 // returns the finished game, or null when the log is not a real, won run.
-export function replayWin({ presetId, seed, dailyDate }, log) {
+// The client says which seed variation it played: checking one is cheap, while
+// searching for it again could exceed the server's time limit.
+export function replayWin({ presetId, seed, dailyDate, attempt }, log) {
+  if (!Number.isInteger(attempt) || attempt < 0 || attempt >= MAX_ATTEMPTS) {
+    return null;
+  }
+
   if (!Array.isArray(log) || log.length === 0 || log.length > MAX_LOG_LENGTH) {
     return null;
   }
 
-  let game = dailyDate ? createDailyGame(presetId, dailyDate) : createGame({ presetId, seed });
+  let game = dailyDate
+    ? createDailyGame(presetId, dailyDate, attempt)
+    : createGame({ presetId, seed, attempt });
   let previousTime = 0;
 
   for (const entry of log) {
@@ -56,5 +65,14 @@ export function replayWin({ presetId, seed, dailyDate }, log) {
     previousTime = time;
   }
 
-  return game.status === "won" ? game : null;
+  return game.status === "won" && hasSolvableBoard(game) ? game : null;
+}
+
+function hasSolvableBoard({ board, config, startIndex }) {
+  return isSolvable({
+    rows: config.rows,
+    cols: config.cols,
+    mines: board.filter((cell) => cell.mine).map((cell) => cell.index),
+    startIndex
+  });
 }

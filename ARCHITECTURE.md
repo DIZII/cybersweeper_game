@@ -20,6 +20,7 @@ index.html
     src/game/engine.js
       src/game/board.js
       src/game/rng.js
+      src/game/solver.js
     src/game/leaderboard.js
     src/game/stats.js
     src/game/replay.js
@@ -50,6 +51,10 @@ The board starts empty and is generated only after the first reveal. This guaran
 ### Use Static Web Technology
 
 The challenge rewards end-to-end completion and documentation. A static app avoids dependency and deployment overhead while still supporting a polished browser game, tests, and GitHub Pages deployment.
+
+### Keep Only Boards That Need No Guessing
+
+`src/game/solver.js` plays each candidate board using single clues, pairs of overlapping clues, and the count of errors left. Generation tries variations of the seed in order until one passes, about seven tries on average for Senior. The game sends the variation number with an online run, and the server checks that this one board is solvable instead of repeating the search.
 
 ### Add One Distinctive Mechanic
 

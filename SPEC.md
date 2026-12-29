@@ -22,6 +22,7 @@ Project-specific rules:
 - The first reveal also protects neighboring cells when the board has enough space.
 - A seeded board is generated only after the first reveal, using the seed and first cell index.
 - Safe ping highlights one safe hidden cell and consumes one ping charge.
+- Preset and daily boards can be finished from the first cell without guessing. Custom fields may need it.
 - Each safe ping adds 10 seconds to the ranked time.
 - Daily cipher uses a date-based seed for the current local day and opens the centre cell, so the board does not depend on the first click. The clock starts on the player's first move.
 - Only the first try at each daily cipher is ranked; daily runs have their own leaderboard.
