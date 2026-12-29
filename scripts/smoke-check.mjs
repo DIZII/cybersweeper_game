@@ -27,9 +27,19 @@ assert.ok(cyberBackground.size > 0, "Cyberpunk background image should exist");
 const networkError = await stat(resolve(root, "assets/network-error.png"));
 assert.ok(networkError.size > 0, "Network error image from the attachment should exist");
 
-for (const track of ["glory", "extreme", "endgame"]) {
+for (const track of [
+  "glory",
+  "extreme",
+  "endgame",
+  "neon-rain",
+  "ghost-signal",
+  "black-ice",
+  "chrome-fangs",
+  "night-market"
+]) {
   const musicTrack = await stat(resolve(root, `assets/music/${track}.mp3`));
   assert.ok(musicTrack.size > 0, `${track} soundtrack should exist`);
+  assert.ok(main.includes(`assets/music/${track}.mp3`), `${track} soundtrack should be registered`);
 }
 
 for (const tile of ["hidden", "empty", "flag", "question", "error-triggered"]) {

@@ -47,6 +47,31 @@ const MUSIC_TRACKS = [
     id: "endgame",
     label: "ENDGAME",
     src: "assets/music/endgame.mp3"
+  },
+  {
+    id: "neon-rain",
+    label: "NEON RAIN",
+    src: "assets/music/neon-rain.mp3"
+  },
+  {
+    id: "ghost-signal",
+    label: "GHOST SIGNAL",
+    src: "assets/music/ghost-signal.mp3"
+  },
+  {
+    id: "black-ice",
+    label: "BLACK ICE",
+    src: "assets/music/black-ice.mp3"
+  },
+  {
+    id: "chrome-fangs",
+    label: "CHROME FANGS",
+    src: "assets/music/chrome-fangs.mp3"
+  },
+  {
+    id: "night-market",
+    label: "NIGHT MARKET",
+    src: "assets/music/night-market.mp3"
   }
 ];
 
