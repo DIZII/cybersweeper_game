@@ -76,5 +76,9 @@ jobs:
       - name: Check the live server
         if: steps.config.outputs.ready
         run: |
+          # The game must point at the server that was just deployed.
+          grep -F "\"$(cat url.txt)\"" ../src/config.js
           curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors \
+            -H "Origin: https://dizii.github.io" -D headers.txt \
             "$(cat url.txt)/api/leaderboard?mode=preset:scout" | jq -e '.entries | type == "array"'
+          grep -i "access-control-allow-origin: https://dizii.github.io" headers.txt
