@@ -25,7 +25,7 @@ function playToWin(start) {
 
 test("a real won run replays to the same result", () => {
   const { game, log } = playToWin(createGame({ presetId: "scout", seed: "replay" }));
-  const replayed = replayWin({ presetId: "scout", seed: "replay" }, log);
+  const replayed = replayWin({ presetId: "scout", seed: "replay", attempt: game.attempt }, log);
 
   assert.equal(replayed.moves, game.moves);
   assert.equal(replayed.endedAt - replayed.startedAt, game.endedAt - game.startedAt);
@@ -33,14 +33,14 @@ test("a real won run replays to the same result", () => {
 
 test("a daily run replays from its date", () => {
   const dailyDate = new Date(2026, 11, 30);
-  const { log } = playToWin(createDailyGame("scout", dailyDate));
+  const { game, log } = playToWin(createDailyGame("scout", dailyDate));
 
-  assert.equal(replayWin({ presetId: "scout", dailyDate }, log).status, "won");
+  assert.equal(replayWin({ presetId: "scout", dailyDate, attempt: game.attempt }, log).status, "won");
 });
 
 test("faked runs are rejected", () => {
-  const run = { presetId: "scout", seed: "replay" };
-  const { log } = playToWin(createGame(run));
+  const { game, log } = playToWin(createGame({ presetId: "scout", seed: "replay" }));
+  const run = { presetId: "scout", seed: "replay", attempt: game.attempt };
 
   assert.equal(replayWin(run, []), null, "empty");
   assert.equal(replayWin(run, log.slice(0, -1)), null, "unfinished");
@@ -49,6 +49,7 @@ test("faked runs are rejected", () => {
   assert.equal(replayWin(run, [...log.slice(0, -1), ["r", log.at(-1)[1], -5]]), null, "time going back");
   assert.equal(replayWin(run, [["r", 9999, 0]]), null, "outside the board");
   assert.equal(replayWin(run, "junk"), null, "not a log");
+  assert.equal(replayWin({ ...run, attempt: undefined }, log), null, "no variation");
 });
 
 test("a move never changes the state before it", () => {
@@ -62,4 +63,20 @@ test("a move never changes the state before it", () => {
   applyMove(applyMove(before, "s", 0, 2000), "f", 0, 2000);
 
   assert.deepEqual(before, snapshot);
+});
+
+test("a run on a board that needs guessing is rejected", () => {
+  let attempt = 0;
+  let unsolvable;
+
+  do {
+    unsolvable = playToWin(createGame({ presetId: "core", seed: "guess", attempt }));
+    attempt += 1;
+  } while (
+    replayWin({ presetId: "core", seed: "guess", attempt: attempt - 1 }, unsolvable.log) &&
+    attempt < 50
+  );
+
+  assert.equal(unsolvable.game.status, "won");
+  assert.ok(attempt < 50);
 });

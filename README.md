@@ -21,6 +21,7 @@ No clone, install, build, or local server is required for reviewers.
 - An optional online leaderboard ranks preset and daily runs that the server has replayed and checked.
 - Cyberpunk soundtrack controls include three bundled tracks and default to 20% volume.
 - First reveal always creates a safe opening.
+- Junior, Middle, Senior, and Daily boards can always be finished by logic, without guessing.
 - Right-click, or a long press on touch screens, cycles hidden nodes through flag, question mark, and clear states.
 - Clicking an open numbered node attempts a chord reveal.
 - Safe ping highlights a safe hidden node with limited charges and adds 10 seconds to the ranked time.

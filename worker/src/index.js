@@ -118,7 +118,7 @@ async function startRun(db, { id, player }) {
   return { ranked: Boolean(run.ranked) };
 }
 
-async function finishRun(db, { id, player, name, log }) {
+async function finishRun(db, { id, player, name, log, attempt }) {
   const now = Date.now();
   requireId(id);
   requireId(player);
@@ -147,7 +147,7 @@ async function finishRun(db, { id, player, name, log }) {
 
   const { presetId, daily } = parseMode(run.mode);
   const game = replayWin(
-    { presetId, seed: run.seed, dailyDate: daily && new Date(`${daily}T00:00:00`) },
+    { presetId, seed: run.seed, dailyDate: daily && new Date(`${daily}T00:00:00`), attempt },
     log
   );
 

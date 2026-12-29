@@ -124,19 +124,17 @@ export function createEmptyBoard(rows, cols) {
   });
 }
 
-export function buildBoard({ rows, cols, mines, seed, safeIndex }) {
+export function placeMines({ rows, cols, mines, seed, safeIndex }) {
   if (mines >= rows * cols) {
     throw new Error("Mine count must be smaller than board size.");
   }
 
-  const board = createEmptyBoard(rows, cols);
+  const indexes = Array.from({ length: rows * cols }, (_, index) => index);
   const safeZone = new Set([safeIndex, ...getNeighbors(safeIndex, rows, cols)]);
-  let candidates = board
-    .map((cell) => cell.index)
-    .filter((index) => !safeZone.has(index));
+  let candidates = indexes.filter((index) => !safeZone.has(index));
 
   if (candidates.length < mines) {
-    candidates = board.map((cell) => cell.index).filter((index) => index !== safeIndex);
+    candidates = indexes.filter((index) => index !== safeIndex);
   }
 
   const rng = createRng(`${seed}:${rows}x${cols}:${mines}:${safeIndex}`);
@@ -144,7 +142,17 @@ export function buildBoard({ rows, cols, mines, seed, safeIndex }) {
   for (let mineIndex = 0; mineIndex < mines; mineIndex += 1) {
     const pick = mineIndex + Math.floor(rng() * (candidates.length - mineIndex));
     [candidates[mineIndex], candidates[pick]] = [candidates[pick], candidates[mineIndex]];
-    board[candidates[mineIndex]].mine = true;
+  }
+
+  return candidates.slice(0, mines);
+}
+
+export function buildBoard(options) {
+  const { rows, cols } = options;
+  const board = createEmptyBoard(rows, cols);
+
+  for (const index of placeMines(options)) {
+    board[index].mine = true;
   }
 
   for (const cell of board) {
