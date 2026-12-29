@@ -36,6 +36,7 @@ Project-specific rules:
 - Board scale controls.
 - Runner alias entry before each run.
 - Local leaderboard per preset and custom board configuration.
+- Online leaderboard for presets and daily ciphers. The game stays fully playable without it.
 - Local cyberpunk soundtrack playback with track selection and volume control.
 - Left-click reveal.
 - Right-click flag.
@@ -50,9 +51,7 @@ Project-specific rules:
 ### Out of Scope
 
 - Multiplayer.
-- Backend persistence.
 - Account system.
-- Global leaderboard.
 - Animated replay export.
 - Mobile app packaging.
 

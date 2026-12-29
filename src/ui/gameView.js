@@ -1,3 +1,4 @@
+import { isAliasAllowed } from "../game/aliasFilter.js";
 import { CUSTOM_LIMITS, getMaxMines, normalizeCustomConfig } from "../game/board.js";
 import { PING_PENALTY_SECONDS } from "../game/leaderboard.js";
 import { getNextMusicTrack } from "../game/music.js";
@@ -21,6 +22,13 @@ export function mountGame(options) {
   const customDetails = document.querySelector("#customDetails");
   const resultCloseButton = document.querySelector("#resultCloseButton");
   const modalNewGameButton = document.querySelector("#modalNewGameButton");
+  const boardTabs = document.querySelector("#boardTabs");
+  const playerKeyDetails = document.querySelector("#playerKeyDetails");
+  const playerKeyForm = document.querySelector("#playerKeyForm");
+  const playerKeyInput = document.querySelector("#playerKey");
+  const playerKeyCopy = document.querySelector("#playerKeyCopy");
+  const playerKeyHint = document.querySelector("#playerKeyHint");
+  const resultOnline = document.querySelector("#resultOnline");
   const statsLine = document.querySelector("#statsLine");
   const runnerNameInput = document.querySelector("#runnerName");
   const runnerNameHint = document.querySelector("#runnerNameHint");
@@ -65,7 +73,10 @@ export function mountGame(options) {
   let longPress = null;
   let longPressFired = false;
   let pendingRestart = null;
+  let showOnline = options.hasOnline;
 
+  boardTabs.hidden = !options.hasOnline;
+  playerKeyDetails.hidden = !options.hasOnline;
   runnerNameInput.value = options.initialRunnerName ?? "";
   runnerNameHint.textContent = RUNNER_NAME_HINT;
   customDetails.open = Boolean(options.getGame().config.custom);
@@ -288,6 +299,8 @@ export function mountGame(options) {
       return;
     }
 
+    resultOnline.textContent = getOnlineText(options.getLastResult()?.online);
+
     // Rendering again must not reopen a result the player closed to study the board.
     if (shownResult === game.endedAt) {
       return;
@@ -403,6 +416,38 @@ export function mountGame(options) {
     modalNewGameButton.addEventListener("click", options.onNewGame);
     dailyButton.addEventListener("click", options.onDailyGame);
     resultCloseButton.addEventListener("click", closeResult);
+    playerKeyCopy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(options.getPlayerKey());
+        playerKeyHint.textContent = "Key copied. Keep it private: whoever has it plays as you.";
+      } catch {
+        // No clipboard access: show the key so it can be copied by hand.
+        playerKeyInput.value = options.getPlayerKey();
+        playerKeyInput.select();
+        playerKeyHint.textContent = "Copy the key from the field above. Keep it private.";
+      }
+    });
+    playerKeyForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const accepted = options.onPlayerKeyChange(playerKeyInput.value);
+      playerKeyInput.classList.toggle("input-error", !accepted);
+      playerKeyHint.textContent = accepted
+        ? "Key accepted. New online runs count for that player."
+        : "That is not a valid key.";
+
+      if (accepted) {
+        playerKeyInput.value = "";
+      }
+    });
+    playerKeyDetails.addEventListener("toggle", fitControlLabels);
+    boardTabs.addEventListener("click", (event) => {
+      const tab = event.target.closest("[data-board]");
+
+      if (tab) {
+        showOnline = tab.dataset.board === "online";
+        renderLeaderboard();
+      }
+    });
     customDetails.addEventListener("toggle", fitControlLabels);
     scanButton.addEventListener("click", options.onScan);
     musicToggleButton.addEventListener("click", toggleMusic);
@@ -624,7 +669,9 @@ export function mountGame(options) {
   function requireRunnerName() {
     const name = getRunnerName();
 
-    if (name) {
+    const allowed = isAliasAllowed(name);
+
+    if (name && allowed) {
       runnerNameInput.value = name;
       runnerNameInput.classList.remove("input-error");
       runnerNameHint.textContent = RUNNER_NAME_HINT;
@@ -632,24 +679,47 @@ export function mountGame(options) {
     }
 
     runnerNameInput.classList.add("input-error");
-    runnerNameHint.textContent = "Enter a runner alias before starting.";
-    statusText.textContent = "Enter alias first";
+    runnerNameHint.textContent = allowed
+      ? "Enter a runner alias before starting."
+      : "This alias is not allowed. Choose another one.";
+    statusText.textContent = allowed ? "Enter alias first" : "Choose another alias";
     runnerNameInput.focus();
     return "";
   }
 
   function renderLeaderboard() {
     const game = options.getGame();
-    const entries = options.getLeaderboard(game);
+    const online = showOnline && options.canRankOnline(game);
+    const onlineBoard = options.getOnlineBoard();
+    const entries = online
+      ? onlineBoard.entries.map((entry) => ({ ...entry, seconds: Math.round(entry.ms / 100) / 10 }))
+      : options.getLeaderboard(game);
     const stats = options.getStats(game);
     const latest = options.getLastResult()?.entry;
     leaderboardMode.textContent = options.getModeLabel(game);
     statsLine.textContent = `${plural(stats.played, "run")} / ${plural(stats.won, "win")} / best streak ${stats.bestStreak}`;
 
+    renderSegments(boardTabs, "[data-board]", online ? "online" : "local");
+    boardTabs.querySelector('[data-board="online"]').disabled = !options.canRankOnline(game);
+
+    if (online && onlineBoard.state === "failed") {
+      const item = document.createElement("li");
+      const retry = document.createElement("button");
+      item.className = "leaderboard-empty";
+      retry.className = "link-button";
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", options.onOnlineRetry);
+      item.append("Leaderboard is unreachable. ", retry);
+      leaderboardList.replaceChildren(item);
+      return;
+    }
+
     if (entries.length === 0) {
       const item = document.createElement("li");
       item.className = "leaderboard-empty";
-      item.textContent = "No clean runs yet";
+      item.textContent =
+        online && onlineBoard.state === "loading" ? "Loading..." : "No clean runs yet";
       leaderboardList.replaceChildren(item);
       return;
     }
@@ -661,7 +731,7 @@ export function mountGame(options) {
         const result = document.createElement("strong");
         const moves = document.createElement("span");
 
-        item.classList.toggle("latest", entry === latest);
+        item.classList.toggle("latest", entry === latest || Boolean(entry.mine));
         name.textContent = entry.name;
         result.textContent = `${entry.seconds}s`;
         moves.textContent = entry.pings
@@ -872,7 +942,7 @@ function getCellLabel(cell, tile) {
 
 function renderSegments(container, selector, activeValue) {
   for (const button of container.querySelectorAll(selector)) {
-    const value = button.dataset.preset ?? button.dataset.scale;
+    const value = button.dataset.preset ?? button.dataset.scale ?? button.dataset.board;
     button.classList.toggle("active", value === activeValue);
     button.setAttribute("aria-pressed", String(value === activeValue));
   }
@@ -893,6 +963,20 @@ function getWinText(game, result, elapsedSeconds) {
     : "";
   const place = rank === 1 ? " New best time!" : rank > 1 ? ` Rank ${rank} on this board.` : "";
   return `Cipher cracked in ${entry.seconds}s with ${plural(entry.moves, "probe")}.${penalty}${place}`;
+}
+
+function getOnlineText(online) {
+  switch (online?.state) {
+    case "sending":
+      return "Sending to the online leaderboard...";
+    case "saved":
+      return `Online rank: ${online.rank}`;
+    case "offline":
+    case "failed":
+      return "Not ranked online: no connection to the leaderboard. Saved on this device.";
+    default:
+      return "";
+  }
 }
 
 function getStatusText(game) {

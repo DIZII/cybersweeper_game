@@ -16,8 +16,9 @@ No clone, install, build, or local server is required for reviewers.
 - Custom boards support user-defined rows, columns, and network errors.
 - Custom errors are capped at 70% of the field.
 - Board scale fits the screen automatically, or can be set to Compact, Standard, or Large.
-- Runner alias is required before a cipher run and is remembered on the device.
+- Runner alias is required before a cipher run and is remembered on the device. Profanity in aliases is rejected.
 - Local leaderboards track the fastest clean runs per mode.
+- An optional online leaderboard ranks preset and daily runs that the server has replayed and checked.
 - Cyberpunk soundtrack controls include three bundled tracks and default to 20% volume.
 - First reveal always creates a safe opening.
 - Right-click, or a long press on touch screens, cycles hidden nodes through flag, question mark, and clear states.

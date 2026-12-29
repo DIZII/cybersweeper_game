@@ -1174,8 +1174,42 @@ details[open] summary {
   margin-bottom: 12px;
 }
 
+.player-key {
+  margin-top: 10px;
+}
+
+.player-key summary {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
 .scale-segmented {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.board-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.board-tabs[hidden] {
+  display: none;
+}
+
+.board-tabs .segment {
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.board-tabs .segment:disabled {
+  opacity: 0.48;
+}
+
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  padding: 4px;
+  text-decoration: underline;
 }
 
 .leaderboard-list li.latest {

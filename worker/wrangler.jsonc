@@ -1,0 +1,28 @@
+{
+  "name": "cipher-sweeper",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://dizii.github.io,http://127.0.0.1:4173"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cipher-sweeper",
+      // The deploy workflow replaces this with the real id.
+      "database_id": "DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 90, "period": 60 }
+    }
+  ],
+  // Removes abandoned runs once a day.
+  "triggers": { "crons": ["17 3 * * *"] }
+}

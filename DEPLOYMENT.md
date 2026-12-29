@@ -102,3 +102,18 @@ After Pages is enabled, a reviewer should be able to:
 3. Play Cipher Sweeper directly in the browser.
 
 No clone, install, build, or local server should be required.
+
+## Leaderboard Server
+
+The `.github/workflows/worker.yml` workflow creates the D1 database, applies `worker/migrations/`, and deploys `worker/`. Until its secrets exist, it skips the deployment.
+
+1. Create a Cloudflare API token with **Workers Scripts: Edit** and **D1: Edit** for your account.
+2. In the repository, open **Settings > Secrets and variables > Actions** and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. Run **Deploy leaderboard server** from the **Actions** tab.
+4. Copy the `workers.dev` address from the run's log into `src/config.js`.
+
+To remove a result, run this in the D1 console of the Cloudflare dashboard:
+
+```sql
+DELETE FROM runs WHERE mode = 'preset:scout' AND name = 'Bad name';
+```

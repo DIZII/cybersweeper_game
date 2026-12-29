@@ -66,11 +66,11 @@ export function revealCell(game, index, now = Date.now()) {
     next.generated = true;
   }
 
-  const target = next.board[index];
-
-  if (target.revealed || target.flagged) {
+  if (next.board[index].revealed) {
     return game;
   }
+
+  const target = ownCell(next, index);
 
   if (next.status === "ready") {
     next.status = "playing";
@@ -79,12 +79,12 @@ export function revealCell(game, index, now = Date.now()) {
 
   next.moves += 1;
   next.lastScanIndex = null;
-  clearScans(next.board);
+  clearScans(next);
 
   if (target.mine) {
     target.revealed = true;
     target.exploded = true;
-    revealAllMines(next.board);
+    revealAllMines(next);
     next.status = "lost";
     next.endedAt = now;
     return next;
@@ -100,21 +100,21 @@ export function toggleFlag(game, index) {
   }
 
   const next = cloneGame(game);
-  const cell = next.board[index];
+  const cell = ownCell(next, index);
 
   if (cell.flagged) {
     cell.flagged = false;
     cell.questioned = true;
     next.flags -= 1;
     next.lastScanIndex = null;
-    clearScans(next.board);
+    clearScans(next);
     return next;
   }
 
   if (cell.questioned) {
     cell.questioned = false;
     next.lastScanIndex = null;
-    clearScans(next.board);
+    clearScans(next);
     return next;
   }
 
@@ -125,7 +125,7 @@ export function toggleFlag(game, index) {
   cell.flagged = true;
   next.lastScanIndex = null;
   next.flags += 1;
-  clearScans(next.board);
+  clearScans(next);
   return next;
 }
 
@@ -173,7 +173,7 @@ export function scanSafeCell(game) {
   }
 
   const next = cloneGame(game);
-  clearScans(next.board);
+  clearScans(next);
 
   const safest = safeCells
     .map((cell) => ({
@@ -182,7 +182,7 @@ export function scanSafeCell(game) {
     }))
     .sort((left, right) => left.risk - right.risk || left.index - right.index)[0];
 
-  next.board[safest.index].scanned = true;
+  ownCell(next, safest.index).scanned = true;
   next.lastScanIndex = safest.index;
   next.scansLeft -= 1;
   return next;
@@ -204,27 +204,33 @@ export function getPingsUsed(game) {
   return game.config.scans - game.scansLeft;
 }
 
+// Cells are shared between game states, so change one only through ownCell.
+// Copying whole boards is too slow for the server, which replays every move.
 function cloneGame(game) {
-  return {
-    ...game,
-    board: game.board.map((cell) => ({ ...cell }))
-  };
+  return { ...game, board: game.board.slice() };
+}
+
+function ownCell(game, index) {
+  game.board[index] = { ...game.board[index] };
+  return game.board[index];
 }
 
 function canAct(game) {
   return game.status === "ready" || game.status === "playing";
 }
 
-function clearScans(board) {
-  for (const cell of board) {
-    cell.scanned = false;
+function clearScans(game) {
+  for (const cell of game.board) {
+    if (cell.scanned) {
+      ownCell(game, cell.index).scanned = false;
+    }
   }
 }
 
-function revealAllMines(board) {
-  for (const cell of board) {
+function revealAllMines(game) {
+  for (const cell of game.board) {
     if (cell.mine) {
-      cell.revealed = true;
+      ownCell(game, cell.index).revealed = true;
     }
   }
 }
@@ -248,7 +254,7 @@ function revealSafeRegion(game, startIndex) {
       continue;
     }
 
-    cell.revealed = true;
+    ownCell(game, index).revealed = true;
     game.revealed += 1;
 
     if (cell.adjacent === 0) {
@@ -268,7 +274,7 @@ function applyWinIfComplete(game, now) {
 
   for (const cell of game.board) {
     if (cell.mine) {
-      cell.flagged = true;
+      ownCell(game, cell.index).flagged = true;
     }
   }
 
