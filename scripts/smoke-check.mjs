@@ -31,11 +31,12 @@ for (const track of [
   "glory",
   "extreme",
   "endgame",
-  "neon-rain",
-  "ghost-signal",
-  "black-ice",
-  "chrome-fangs",
-  "night-market"
+  "moonlight-sonata",
+  "midnight-drive",
+  "space-city",
+  "electric-city",
+  "night-club-chill",
+  "savage-ambush"
 ]) {
   const musicTrack = await stat(resolve(root, `assets/music/${track}.mp3`));
   assert.ok(musicTrack.size > 0, `${track} soundtrack should exist`);

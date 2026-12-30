@@ -19,7 +19,7 @@ No clone, install, build, or local server is required for reviewers.
 - Runner alias is required before a cipher run and is remembered on the device. Profanity in aliases is rejected.
 - Local leaderboards track the fastest clean runs per mode.
 - An optional online leaderboard ranks preset and daily runs that the server has replayed and checked.
-- Cyberpunk soundtrack controls include eight bundled tracks and default to 20% volume.
+- Cyberpunk soundtrack controls include nine bundled tracks and default to 20% volume.
 - First reveal always creates a safe opening.
 - Junior, Middle, Senior, and Daily boards can always be finished by logic, without guessing.
 - Right-click, or a long press on touch screens, cycles hidden nodes through flag, question mark, and clear states.
@@ -60,7 +60,7 @@ See `DEPLOYMENT.md` for the GitHub Pages publishing checklist.
 
 ## Assets
 
-Cyber tile images live in `assets/cyber-tiles/` and are original SVG assets for the experimental visual mode. `assets/network-error.png` is the attached network-error marker used for hidden errors. Soundtrack files live in `assets/music/` and are cyberpunk tracks: `glory`, `extreme`, and `endgame` are user-provided no-copyright tracks; `neon-rain`, `ghost-signal`, `black-ice`, `chrome-fangs`, and `night-market` were synthesized from scratch for this game, with no samples or third-party recordings. The earlier provided tile art remains in `assets/tiles/` for reference.
+Cyber tile images live in `assets/cyber-tiles/` and are original SVG assets for the experimental visual mode. `assets/network-error.png` is the attached network-error marker used for hidden errors. Soundtrack files live in `assets/music/` and are cyberpunk tracks: `glory`, `extreme`, and `endgame` are user-provided no-copyright tracks; the other six are CC0 tracks from OpenGameArt, credited in `assets/music/CREDITS.md`. The earlier provided tile art remains in `assets/tiles/` for reference.
 
 The UI uses the Orbitron variable font from `assets/fonts/`, bundled with its OFL license.
 
